@@ -33,7 +33,7 @@
 	"peerDependencies": { "@cldmv/rummage": "^0.1.0" },
 	"devDependencies": {
 		"@cldmv/rummage": "workspace:*",
-		"@cldmv/vitest-runner": "^2.0.0",
+		"@cldmv/vitest-runner": "^2.1.0",
 		"@vitest/coverage-v8": "^5.1.2",
 		"esbuild": "^0.28.2",
 		"vitest": "^5.1.2"
