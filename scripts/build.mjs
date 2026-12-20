@@ -1,12 +1,13 @@
 /**
+ *
  *	@Project: @cldmv/digby-ext-wire
- *	@Filename: /scripts/build.mjs
- *	@Date: 2026-11-27T00:00:00-08:00
+ *	@Filename: scripts/build.mjs
+ *	@Date: 2026-11-27T23:33:23-08:00 (1795851203)
  *	@Author: Nate Corcoran <CLDMV>
  *	@Email: <Shinrai@users.noreply.github.com>
  *	-----
  *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
- *	@Last modified time: 2026-11-27T00:00:00-08:00
+ *	@Last modified time: 2026-12-20T15:09:34-08:00 (1797808174)
  *	-----
  *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
  *

@@ -1,3 +1,18 @@
+/**
+ *
+ *	@Project: @cldmv/digby-ext-wire
+ *	@Filename: src/api/wire/wire.mjs
+ *	@Date: 2026-11-26T18:15:44-08:00 (1795745744)
+ *	@Author: Nate Corcoran <CLDMV>
+ *	@Email: <Shinrai@users.noreply.github.com>
+ *	-----
+ *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
+ *	@Last modified time: 2026-12-20T15:09:36-08:00 (1797808176)
+ *	-----
+ *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
+ *
+ */
+
 /*
  * @cldmv/digby-ext-wire — the NODE half's root leaf. The ext-host mounts this package's
  * src/api tree at ext.<app>.wire (filename-matches-folder flatten: this file's exports

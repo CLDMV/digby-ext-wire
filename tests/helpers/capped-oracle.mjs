@@ -1,6 +1,16 @@
 /**
- *	@Project: @cldmv/digby-ext-server
- *	@Filename: /tests/helpers/capped-oracle.mjs
+ *
+ *	@Project: @cldmv/digby-ext-wire
+ *	@Filename: tests/helpers/capped-oracle.mjs
+ *	@Date: 2026-11-25T10:05:38-08:00 (1795629938)
+ *	@Author: Nate Corcoran <CLDMV>
+ *	@Email: <Shinrai@users.noreply.github.com>
+ *	-----
+ *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
+ *	@Last modified time: 2026-12-20T15:09:37-08:00 (1797808177)
+ *	-----
+ *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
+ *
  */
 
 /**

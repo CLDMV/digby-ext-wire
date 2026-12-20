@@ -1,6 +1,16 @@
 /**
- *	@Project: @cldmv/digby-ext-server
- *	@Filename: /src/lib/wire/buffer.mjs
+ *
+ *	@Project: @cldmv/digby-ext-wire
+ *	@Filename: src/lib/buffer.mjs
+ *	@Date: 2026-11-26T18:14:40-08:00 (1795745680)
+ *	@Author: Nate Corcoran <CLDMV>
+ *	@Email: <Shinrai@users.noreply.github.com>
+ *	-----
+ *	@Last modified by: Nate Corcoran <CLDMV> (Shinrai@users.noreply.github.com)
+ *	@Last modified time: 2026-12-20T15:09:36-08:00 (1797808176)
+ *	-----
+ *	@Copyright: Copyright (c) 2013-2026 Catalyzed Motivation Inc. All rights reserved.
+ *
  */
 
 /**

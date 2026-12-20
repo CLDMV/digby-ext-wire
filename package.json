@@ -28,10 +28,13 @@
 		"build": "node scripts/build.mjs",
 		"build:ci": "npm run build",
 		"generate": "rummage generate",
-		"generate:check": "rummage check"
+		"generate:check": "rummage check",
+		"fix:headers": "fix-headers --config .configs/fix-headers.json"
 	},
 	"peerDependencies": { "@cldmv/rummage": "^0.1.0" },
 	"devDependencies": {
+		"@cldmv/configs": "^1.8.0",
+		"@cldmv/fix-headers": "^2.7.1",
 		"@cldmv/rummage": "workspace:*",
 		"@cldmv/vitest-runner": "^2.2.2",
 		"@vitest/coverage-v8": "^5.1.2",
