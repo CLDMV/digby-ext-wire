@@ -21,11 +21,12 @@
 
 import { runInNewContext } from "node:vm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { intrinsicBuffer, intrinsicView, isSharedBuffer } from "../../src/lib/buffer.mjs";
+import { asBytes, intrinsicBuffer, intrinsicView, isSharedBuffer } from "../../src/lib/buffer.mjs";
 import { TYPE } from "../../src/lib/constants.mjs";
 import { formatName } from "../../src/lib/names.mjs";
 import { bytes } from "../../src/lib/rdata/common.mjs";
 import { WireError } from "../../src/lib/errors.mjs";
+import { encodeForTransport, udpLimit } from "../../src/lib/limits.mjs";
 import { decodeMessage, encodeCapped, encodeMessage } from "../../src/lib/message.mjs";
 import { countThrows, startThrowCounter, stopThrowCounter } from "../helpers/throw-counter.mjs";
 
@@ -60,6 +61,18 @@ const code = (fn) => {
 	return "no error";
 };
 
+/** "<code>: <message>" of the WireError `fn` throws, "no error" when it returns, "raw <error>" for anything else. */
+const refusal = (fn) => {
+	try {
+		fn();
+	} catch (err) {
+		return err instanceof WireError ? `${err.code}: ${err.message}` : `raw ${err}`;
+	}
+	return "no error";
+};
+/** The check's own refusal of a SharedArrayBuffer. cloneInput turns any raw error into NOT_CLONEABLE too, but its text does not name one. */
+const SHARED_REFUSAL = /^NOT_CLONEABLE: .*SharedArrayBuffer/;
+
 /** Every way a SharedArrayBuffer, or a view over one, can arrive. Each is [name, make]. */
 const sabForms = [
 	["a bare SharedArrayBuffer", () => new SharedArrayBuffer(8)],
@@ -85,6 +98,14 @@ const sabForms = [
 	[
 		"a view over a SharedArrayBuffer with an own buffer getter returning a plain ArrayBuffer",
 		() => Object.defineProperty(new Uint8Array(new SharedArrayBuffer(8)), "buffer", { get: () => new ArrayBuffer(8) })
+	],
+	[
+		"a DataView over a SharedArrayBuffer with an own buffer property holding a plain ArrayBuffer",
+		() => Object.defineProperty(new DataView(new SharedArrayBuffer(8)), "buffer", { value: new ArrayBuffer(8) })
+	],
+	[
+		"a DataView over a SharedArrayBuffer with an own buffer getter returning a plain ArrayBuffer",
+		() => Object.defineProperty(new DataView(new SharedArrayBuffer(8)), "buffer", { get: () => new ArrayBuffer(8) })
 	]
 ];
 
@@ -271,6 +292,39 @@ describe("the brand check keeps refusing every SharedArrayBuffer form (CLDMV/dig
 			expect(code(() => encodeMessage(generic(make())))).toBe("no error");
 		});
 
+	it("a DataView in a query is plain-data VALUE_OUT_OF_RANGE, an ArrayBuffer or a typed array leaf is taken", () => {
+		const query = (x) => ({ edns: { udpSize: 4096, x } });
+		expect(refusal(() => udpLimit(query(new DataView(new ArrayBuffer(4)))))).toMatch(/^VALUE_OUT_OF_RANGE: /);
+		expect(refusal(() => encodeForTransport(message([A(1)]), { transport: "udp", query: query(new DataView(new ArrayBuffer(4))) }))).toMatch(/^VALUE_OUT_OF_RANGE: /);
+		for (const leaf of [new ArrayBuffer(4), new Uint8Array(4), runInNewContext("new Uint8Array(4)")]) expect(refusal(() => udpLimit(query(leaf)))).toBe("no error");
+	});
+
+	it("a shared leaf in a query is refused by the check itself, at both transport entries", () => {
+		for (const [what, make] of sabForms) {
+			const query = { edns: { udpSize: 4096, x: make() } };
+			expect(refusal(() => udpLimit(query)), what).toMatch(SHARED_REFUSAL);
+			expect(refusal(() => encodeForTransport(message([A(1)]), { transport: "udp", query })), what).toMatch(SHARED_REFUSAL);
+		}
+	});
+
+	it("a label that is a Proxy is VALUE_OUT_OF_RANGE, revoked or not; a list whose reads throw is NOT_CLONEABLE (CLDMV/digby#69)", () => {
+		const { proxy, revoke } = Proxy.revocable(new Uint8Array([97]), {});
+		revoke();
+		expect(refusal(() => formatName([proxy]))).toMatch(/^VALUE_OUT_OF_RANGE: /);
+		expect(refusal(() => formatName([new Proxy(new Uint8Array([97]), {})]))).toMatch(/^VALUE_OUT_OF_RANGE: /);
+		expect(
+			refusal(() =>
+				formatName(
+					new Proxy([], {
+						get() {
+							throw new RangeError("trap");
+						}
+					})
+				)
+			)
+		).toMatch(/^NOT_CLONEABLE: /);
+	});
+
 	it("a Proxy over a SharedArrayBuffer or a view is refused as a WireError, never a raw error", () => {
 		for (const make of [() => new Proxy(new SharedArrayBuffer(8), {}), () => new Proxy(new Uint8Array(new SharedArrayBuffer(8)), {})])
 			expect(["NOT_CLONEABLE", "VALUE_OUT_OF_RANGE"]).toContain(code(() => encodeMessage(generic(make()))));
@@ -310,20 +364,54 @@ describe("the check reads functions taken at load, never the live ones (CLDMV/di
 		return () => restore.reverse().forEach((fn) => fn());
 	};
 
-	it("a SharedArrayBuffer is still refused and a plain one still accepted with every getter and `util.types` brand test patched", async () => {
+	it("every entry still refuses a SharedArrayBuffer and takes a plain value with every getter, `util.types` brand test and ArrayBuffer.isView patched", async () => {
 		const { types } = await import("node:util");
 		const brandTests = ["isSharedArrayBuffer", "isDataView", "isTypedArray", "isArrayBuffer"];
 		const savedTypes = Object.fromEntries(brandTests.map((name) => [name, types[name]]));
-		const sabInputs = sabForms.map(([what, make]) => [what, make()]);
+		const savedIsView = ArrayBuffer.isView;
+		const inputs = sabForms.map(([what, make]) => [what, make()]);
 		const plain = new Uint8Array([1, 2, 3]);
+		const window = new Uint8Array(new ArrayBuffer(16), 4, 8);
+		const dataView = new DataView(new ArrayBuffer(16), 2, 6);
+		const query = (x) => ({ edns: { udpSize: 4096, x } });
+		const got = {};
 		const undo = patches();
 		for (const name of brandTests) types[name] = () => false;
+		ArrayBuffer.isView = () => false;
 		try {
-			for (const [what, v] of sabInputs) expect(code(() => encodeMessage(generic(v))), what).toBe("NOT_CLONEABLE");
-			expect(code(() => encodeMessage(generic(plain)))).toBe("no error");
+			// the answers are collected under the patch and judged after it, so the test framework never runs patched
+			got.encode = inputs.map(([, v]) => refusal(() => encodeMessage(generic(v))));
+			got.bytes = inputs.map(([, v]) => refusal(() => asBytes(v)));
+			got.shared = inputs.map(([, v]) => isSharedBuffer(intrinsicBuffer(v) ?? v));
+			got.udp = inputs.map(([, v]) => refusal(() => udpLimit(query(v))));
+			got.transport = inputs.map(([, v]) => refusal(() => encodeForTransport(message([A(1)]), { transport: "udp", query: query(v) })));
+			got.plain = refusal(() => encodeMessage(generic(plain)));
+			got.plainBytes = asBytes(plain).length;
+			got.window = intrinsicView(window);
+			got.dataView = intrinsicView(dataView);
+			got.leaves = [new ArrayBuffer(4), plain].map((leaf) => refusal(() => udpLimit(query(leaf))));
+			got.dataViewLeaf = refusal(() => udpLimit(query(dataView)));
+			got.name = refusal(() => formatName([new Uint8Array([97])]));
+			got.nameDataView = refusal(() => formatName([dataView]));
 		} finally {
+			ArrayBuffer.isView = savedIsView;
 			for (const name of brandTests) types[name] = savedTypes[name];
 			undo();
 		}
+		const names = inputs.map(([what]) => what);
+		const wrong = (list, ok) => names.filter((_, i) => !ok(list[i]));
+		expect(wrong(got.encode, (r) => SHARED_REFUSAL.test(r))).toEqual([]);
+		expect(wrong(got.bytes, (r) => SHARED_REFUSAL.test(r))).toEqual([]);
+		expect(wrong(got.shared, (r) => r === true)).toEqual([]);
+		expect(wrong(got.udp, (r) => SHARED_REFUSAL.test(r))).toEqual([]);
+		expect(wrong(got.transport, (r) => SHARED_REFUSAL.test(r))).toEqual([]);
+		expect(got.plain).toBe("no error");
+		expect(got.plainBytes).toBe(3);
+		expect([got.window.byteOffset, got.window.byteLength]).toEqual([4, 8]);
+		expect([got.dataView.byteOffset, got.dataView.byteLength]).toEqual([2, 6]);
+		expect(got.leaves).toEqual(["no error", "no error"]);
+		expect(got.dataViewLeaf).toMatch(/^VALUE_OUT_OF_RANGE: /);
+		expect(got.name).toBe("no error");
+		expect(got.nameDataView).toMatch(/^VALUE_OUT_OF_RANGE: /);
 	});
 });

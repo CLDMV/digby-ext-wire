@@ -99,15 +99,27 @@ export function countThrows(fn) {
 	Atomics.store(ctl, 1, 0);
 	Atomics.store(ctl, 0, 0);
 	worker.postMessage("start");
+	let failed = false;
 	try {
 		spin(1, 10000);
+		// one known exception first: a count that is not listening reads 0 here and fails, so it can never pass as "no throws"
+		try {
+			throw new Error("throw counter probe");
+		} catch {}
 		fn();
+	} catch (err) {
+		failed = true;
+		throw err;
 	} finally {
 		worker.postMessage("stop");
-		// a failed wait here must not hide what fn threw
+		// a failed wait here is an error of its own, unless fn already threw
 		try {
 			spin(2, 10000);
-		} catch {}
+		} catch (err) {
+			if (!failed) throw err;
+		}
 	}
-	return Atomics.load(ctl, 1);
+	const counted = Atomics.load(ctl, 1);
+	if (counted < 1) throw new Error("throw counter: the probe exception was not counted");
+	return counted - 1;
 }
