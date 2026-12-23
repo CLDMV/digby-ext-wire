@@ -374,6 +374,21 @@ describe("the check reads functions taken at load, never the live ones (CLDMV/di
 		const window = new Uint8Array(new ArrayBuffer(16), 4, 8);
 		const dataView = new DataView(new ArrayBuffer(16), 2, 6);
 		const query = (x) => ({ edns: { udpSize: 4096, x } });
+		// a shared view in a field the codec never reads: only the copy of the input can refuse it
+		const view = new Uint8Array(new SharedArrayBuffer(8));
+		const unread = [
+			{ extra: view },
+			{
+				get extra() {
+					return view;
+				}
+			},
+			{
+				get extra() {
+					return [view];
+				}
+			}
+		].map((extra) => Object.defineProperties(generic(plain), Object.getOwnPropertyDescriptors(extra)));
 		const got = {};
 		const undo = patches();
 		for (const name of brandTests) types[name] = () => false;
@@ -385,6 +400,7 @@ describe("the check reads functions taken at load, never the live ones (CLDMV/di
 			got.shared = inputs.map(([, v]) => isSharedBuffer(intrinsicBuffer(v) ?? v));
 			got.udp = inputs.map(([, v]) => refusal(() => udpLimit(query(v))));
 			got.transport = inputs.map(([, v]) => refusal(() => encodeForTransport(message([A(1)]), { transport: "udp", query: query(v) })));
+			got.unread = unread.map((m) => refusal(() => encodeMessage(m)));
 			got.plain = refusal(() => encodeMessage(generic(plain)));
 			got.plainBytes = asBytes(plain).length;
 			got.window = intrinsicView(window);
@@ -405,6 +421,7 @@ describe("the check reads functions taken at load, never the live ones (CLDMV/di
 		expect(wrong(got.shared, (r) => r === true)).toEqual([]);
 		expect(wrong(got.udp, (r) => SHARED_REFUSAL.test(r))).toEqual([]);
 		expect(wrong(got.transport, (r) => SHARED_REFUSAL.test(r))).toEqual([]);
+		expect(got.unread.filter((r) => !SHARED_REFUSAL.test(r))).toEqual([]);
 		expect(got.plain).toBe("no error");
 		expect(got.plainBytes).toBe(3);
 		expect([got.window.byteOffset, got.window.byteLength]).toEqual([4, 8]);
