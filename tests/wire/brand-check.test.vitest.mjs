@@ -23,6 +23,8 @@ import { runInNewContext } from "node:vm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { intrinsicBuffer, intrinsicView, isSharedBuffer } from "../../src/lib/buffer.mjs";
 import { TYPE } from "../../src/lib/constants.mjs";
+import { formatName } from "../../src/lib/names.mjs";
+import { bytes } from "../../src/lib/rdata/common.mjs";
 import { WireError } from "../../src/lib/errors.mjs";
 import { decodeMessage, encodeCapped, encodeMessage } from "../../src/lib/message.mjs";
 import { countThrows, startThrowCounter, stopThrowCounter } from "../helpers/throw-counter.mjs";
@@ -129,7 +131,7 @@ const normalViews = [
 	["a view with an own buffer property holding a SharedArrayBuffer", () => Object.defineProperty(new Uint8Array(4), "buffer", { value: new SharedArrayBuffer(4) })]
 ];
 
-describe("the throw counter itself", () => {
+describe("the throw counter, and the encode path counted with it", () => {
 	beforeAll(startThrowCounter);
 	afterAll(stopThrowCounter);
 
@@ -229,6 +231,34 @@ describe("the brand check keeps refusing every SharedArrayBuffer form (CLDMV/dig
 		expect(intrinsicView(runInNewContext("new DataView(new ArrayBuffer(16), 1, 3)"))).toMatchObject({ byteOffset: 1, byteLength: 3 });
 		expect(intrinsicView(runInNewContext("new Uint8Array(new ArrayBuffer(16), 5, 2)"))).toMatchObject({ byteOffset: 5, byteLength: 2 });
 		expect(intrinsicView({})).toBe(null);
+	});
+
+	describe("a DataView whose buffer is detached or shrunk", () => {
+		const detached = () => {
+			const ab = new ArrayBuffer(8);
+			const dv = new DataView(ab);
+			structuredClone(ab, { transfer: [ab] });
+			return dv;
+		};
+		const shrunk = () => {
+			const ab = new ArrayBuffer(8, { maxByteLength: 16 });
+			const dv = new DataView(ab, 0, 8);
+			ab.resize(4);
+			return dv;
+		};
+		for (const [what, make] of [
+			["detached", detached],
+			["shrunk", shrunk]
+		]) {
+			it(`${what}: the view reads answer null and every entry refuses it as a WireError, never a raw error`, () => {
+				expect(intrinsicView(make())).toBe(null);
+				expect(intrinsicBuffer(make())).toBe(null);
+				expect(code(() => bytes(make(), "r"))).toBe("VALUE_OUT_OF_RANGE");
+				expect(code(() => formatName([make()]))).toBe("VALUE_OUT_OF_RANGE");
+				// refused or encoded, but a raw error would escape code() and fail the row
+				code(() => encodeMessage(generic(make())));
+			});
+		}
 	});
 
 	for (const [what, make] of sabForms)

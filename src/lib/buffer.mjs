@@ -64,7 +64,8 @@ export const TYPED_ARRAY_TAG = Object.getOwnPropertyDescriptor(Object.getPrototy
  * otherwise hand the caller a SharedArrayBuffer to read instead of refusing it, and a shadowed `byteOffset` or
  * `byteLength` would make the view construction itself throw a raw RangeError. The view and DataView brands are read from
  * the internal slot (`ArrayBuffer.isView`, `util.types.isDataView`), never `instanceof` or a tag, so a prototype swap or a
- * faked tag changes nothing, and no value costs a throw (CLDMV/digby#69). Returns null when `v` is not a view (a plain
+ * faked tag changes nothing, and no normal value costs a throw (CLDMV/digby#69); only a DataView over a detached or
+ * shrunk buffer does, and it answers null. Returns null when `v` is not a view (a plain
  * value, a Proxy, a revoked Proxy) — every caller treats null as "not a SharedArrayBuffer"; the type checks refuse those
  * values anyway.
  * @param {unknown} v
@@ -74,8 +75,16 @@ export function intrinsicView(v) {
 	if (!IS_VIEW(v)) return null;
 	// the slot says which getter set fits, so a view never costs a throw; a prototype swap or a faked tag changes
 	// nothing, and each getter still verifies its receiver's slot (CLDMV/digby#39)
-	const getters = IS_DATA_VIEW(v) ? DATAVIEW_GETTERS : VIEW_GETTERS;
-	return { buffer: getters[0].call(v), byteOffset: getters[1].call(v), byteLength: getters[2].call(v) };
+	if (IS_DATA_VIEW(v)) {
+		// a DataView over a detached or shrunk buffer throws from its byteOffset and byteLength getters (a typed array
+		// reports 0 instead): that is a real state, so it stays the refusal it always was, never a raw error
+		try {
+			return { buffer: DATAVIEW_GETTERS[0].call(v), byteOffset: DATAVIEW_GETTERS[1].call(v), byteLength: DATAVIEW_GETTERS[2].call(v) };
+		} catch {
+			return null;
+		}
+	}
+	return { buffer: VIEW_GETTERS[0].call(v), byteOffset: VIEW_GETTERS[1].call(v), byteLength: VIEW_GETTERS[2].call(v) };
 }
 
 /**

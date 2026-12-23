@@ -256,7 +256,7 @@ function checkClone(root, what) {
 	const refuseShared = (v, where) => {
 		// the buffer is read through the intrinsic getter (CLDMV/digby#39): an own `buffer` property on the view would
 		// otherwise shadow the SharedArrayBuffer and the copy would share it after all. The buffer is brand-checked
-		// with the intrinsic getter, never `instanceof` (CLDMV/digby#39, round 8): a SharedArrayBuffer wearing
+		// by its internal slot, never `instanceof` (CLDMV/digby#39, round 8): a SharedArrayBuffer wearing
 		// `ArrayBuffer.prototype` passed the old check and the copy shared it, and a cross-realm one failed
 		// `instanceof SharedArrayBuffer` from this realm outright.
 		if (isSharedBuffer(intrinsicBuffer(v)))
