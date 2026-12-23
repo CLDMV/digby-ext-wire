@@ -65,10 +65,14 @@ export async function startThrowCounter() {
 	Atomics.store(ctl, 0, 0);
 	worker = new Worker(WORKER_SOURCE, { eval: true, workerData: { control } });
 	await new Promise((resolve, reject) => {
+		const deadline = Date.now() + 10000;
 		const timer = setInterval(() => {
 			if (Atomics.load(ctl, 0) === -1) {
 				clearInterval(timer);
 				resolve();
+			} else if (Date.now() > deadline) {
+				clearInterval(timer);
+				reject(new Error("throw counter: the worker did not start within 10000 ms"));
 			}
 		}, 5);
 		worker.once("error", (err) => {
@@ -95,12 +99,15 @@ export function countThrows(fn) {
 	Atomics.store(ctl, 1, 0);
 	Atomics.store(ctl, 0, 0);
 	worker.postMessage("start");
-	spin(1, 10000);
 	try {
+		spin(1, 10000);
 		fn();
 	} finally {
 		worker.postMessage("stop");
-		spin(2, 10000);
+		// a failed wait here must not hide what fn threw
+		try {
+			spin(2, 10000);
+		} catch {}
 	}
 	return Atomics.load(ctl, 1);
 }

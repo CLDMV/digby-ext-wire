@@ -276,7 +276,7 @@ describe("the brand check keeps refusing every SharedArrayBuffer form (CLDMV/dig
 			expect(["NOT_CLONEABLE", "VALUE_OUT_OF_RANGE"]).toContain(code(() => encodeMessage(generic(make()))));
 	});
 
-	it("faking a tag on a plain value does not make it a buffer, and a plain buffer is not refused for wearing a shared tag", () => {
+	it("a shared tag on a plain buffer or view does not make it shared, and is not refused", () => {
 		const taggedBuffer = Object.defineProperty(new ArrayBuffer(8), Symbol.toStringTag, { value: "SharedArrayBuffer" });
 		expect(isSharedBuffer(taggedBuffer)).toBe(false);
 		const taggedView = Object.defineProperty(new Uint8Array(4), Symbol.toStringTag, { value: "SharedArrayBuffer" });
