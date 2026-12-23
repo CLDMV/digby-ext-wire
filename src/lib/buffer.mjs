@@ -24,6 +24,7 @@
  * logic can roll back a record set that did not fit.
  */
 
+import { types } from "node:util";
 import { WireError, WireErrorCode, cloneInput, describe, fail } from "./errors.mjs";
 
 /** The largest DNS message: the TCP length prefix is 16 bits. */
@@ -43,10 +44,17 @@ const DATAVIEW_BYTE_LENGTH = Object.getOwnPropertyDescriptor(DataView.prototype,
 /** The getter sets per view kind: a typed array's (off the %TypedArray% prototype) and a DataView's. */
 const VIEW_GETTERS = [VIEW_BUFFER, VIEW_BYTE_OFFSET, VIEW_BYTE_LENGTH];
 const DATAVIEW_GETTERS = [DATAVIEW_BUFFER, DATAVIEW_BYTE_OFFSET, DATAVIEW_BYTE_LENGTH];
-/** The fallback `byteLength` getter, off `SharedArrayBuffer.prototype`: it succeeds only on a buffer carrying the SharedArrayBuffer internal slot, from any realm — reached only when the ArrayBuffer getter threw (CLDMV/digby#39, rounds 8 and 10). */
-const SAB_BYTE_LENGTH = Object.getOwnPropertyDescriptor(SharedArrayBuffer.prototype, "byteLength").get;
-/** The first `byteLength` getter, off `ArrayBuffer.prototype`: it succeeds only on a buffer carrying the plain ArrayBuffer internal slot, so the common case answers "not shared" with no throw; it throws on a SharedArrayBuffer, which is what sends the check to the SAB getter (CLDMV/digby#39, rounds 8 and 10). */
-const AB_BYTE_LENGTH = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength").get;
+/**
+ * The brand tests, taken once at load like the getters above, so a later patch of `util.types` or `ArrayBuffer` cannot change
+ * the answer (CLDMV/digby#39). Each reads an internal slot and answers true or false: none throws and none runs caller code,
+ * for any value — a plain object, a Proxy (revoked included), another realm's buffer, a prototype-swapped or tag-faked one
+ * (CLDMV/digby#69: the getter-and-catch form this replaces threw twice for every plain value the encoder copied).
+ */
+const IS_SHARED_ARRAY_BUFFER = types.isSharedArrayBuffer;
+const IS_DATA_VIEW = types.isDataView;
+const IS_TYPED_ARRAY = types.isTypedArray;
+const IS_ARRAY_BUFFER = types.isArrayBuffer;
+const IS_VIEW = ArrayBuffer.isView;
 /** The typed-array `Symbol.toStringTag` getter, off `%TypedArray%.prototype`: it succeeds only on an object carrying the TypedArray internal slot — from any realm, under any prototype swap — and answers with that array's tag, so a Uint8Array is recognised by brand, never by `instanceof` (CLDMV/digby#39, round 9). */
 export const TYPED_ARRAY_TAG = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag).get;
 
@@ -54,30 +62,26 @@ export const TYPED_ARRAY_TAG = Object.getOwnPropertyDescriptor(Object.getPrototy
  * A view's buffer, byteOffset and byteLength, read through the intrinsic getters so no own `buffer`, `byteOffset` or
  * `byteLength` property can shadow them (CLDMV/digby#39): an own `buffer` data property or getter on a Uint8Array would
  * otherwise hand the caller a SharedArrayBuffer to read instead of refusing it, and a shadowed `byteOffset` or
- * `byteLength` would make the view construction itself throw a raw RangeError. `instanceof` only picks which getter set
- * to try first — it is a hint, never the check: every getter verifies its receiver's internal slot, so a prototype swap
- * that fakes the hint merely costs the other set one try, and the brand check cannot be faked (CLDMV/digby#39). Returns
- * null when `v` is not a view or the reads throw (a Proxy's traps, a revoked Proxy) — every caller treats null as "not a
- * SharedArrayBuffer"; the type checks refuse those values anyway.
+ * `byteLength` would make the view construction itself throw a raw RangeError. The view and DataView brands are read from
+ * the internal slot (`ArrayBuffer.isView`, `util.types.isDataView`), never `instanceof` or a tag, so a prototype swap or a
+ * faked tag changes nothing, and no value costs a throw (CLDMV/digby#69). Returns null when `v` is not a view (a plain
+ * value, a Proxy, a revoked Proxy) — every caller treats null as "not a SharedArrayBuffer"; the type checks refuse those
+ * values anyway.
  * @param {unknown} v
  * @returns {{ buffer: ArrayBuffer | SharedArrayBuffer, byteOffset: number, byteLength: number } | null}
  */
 export function intrinsicView(v) {
-	const first = v instanceof DataView ? DATAVIEW_GETTERS : VIEW_GETTERS;
-	try {
-		return { buffer: first[0].call(v), byteOffset: first[1].call(v), byteLength: first[2].call(v) };
-	} catch {}
-	const second = first === DATAVIEW_GETTERS ? VIEW_GETTERS : DATAVIEW_GETTERS;
-	try {
-		return { buffer: second[0].call(v), byteOffset: second[1].call(v), byteLength: second[2].call(v) };
-	} catch {}
-	return null;
+	if (!IS_VIEW(v)) return null;
+	// the slot says which getter set fits, so a view never costs a throw; a prototype swap or a faked tag changes
+	// nothing, and each getter still verifies its receiver's slot (CLDMV/digby#39)
+	const getters = IS_DATA_VIEW(v) ? DATAVIEW_GETTERS : VIEW_GETTERS;
+	return { buffer: getters[0].call(v), byteOffset: getters[1].call(v), byteLength: getters[2].call(v) };
 }
 
 /**
  * A view's buffer, read through the intrinsic getters (see {@link intrinsicView}) so an own `buffer` property cannot
- * shadow it (CLDMV/digby#39). Returns null when `v` is not a view or the read throws (a Proxy's trap, a revoked Proxy) —
- * every caller treats null as "not a SharedArrayBuffer"; the type checks refuse those values anyway.
+ * shadow it (CLDMV/digby#39). Returns null when `v` is not a view (a plain value, a Proxy, a revoked Proxy) — every
+ * caller treats null as "not a SharedArrayBuffer"; the type checks refuse those values anyway.
  * @param {unknown} v
  * @returns {ArrayBuffer | SharedArrayBuffer | null}
  */
@@ -87,29 +91,19 @@ export function intrinsicBuffer(v) {
 }
 
 /**
- * Whether `b` is a SharedArrayBuffer, by brand (CLDMV/digby#39, rounds 8 and 10): the intrinsic `ArrayBuffer.prototype.byteLength`
- * getter runs first — it succeeds only on a buffer carrying the plain ArrayBuffer internal slot, so a normal ArrayBuffer
- * answers "not shared" with no throw at all (round 10: the old SAB-getter-first order threw and caught for every normal
- * buffer, and the encode profile put 84% of encode time in that throw). When it throws, the receiver is a SharedArrayBuffer
- * or not a buffer at all, and the intrinsic `SharedArrayBuffer.prototype.byteLength` getter decides: it succeeds only on a
- * buffer carrying the SharedArrayBuffer internal slot, from any realm and under any prototype swap — `instanceof` tests the
- * prototype chain, which `Object.setPrototypeOf(sab, ArrayBuffer.prototype)` fakes, and a cross-realm SharedArrayBuffer
- * fails `instanceof SharedArrayBuffer` from this realm outright. Neither getter runs caller code, and neither can be faked
- * by a tag or a prototype: the ArrayBuffer getter throws on every SharedArrayBuffer (a plain ArrayBuffer slot is required),
- * so no SharedArrayBuffer — swapped or cross-realm — can take the fast false.
+ * Whether `b` is a SharedArrayBuffer, by brand (CLDMV/digby#39, CLDMV/digby#69): `util.types.isSharedArrayBuffer`, taken at
+ * load, tests the SharedArrayBuffer internal slot. It answers true or false for every value without throwing or running
+ * caller code, so a plain object, an array, a string, a normal ArrayBuffer, a Proxy and a revoked Proxy all answer false
+ * at the cost of one call. `instanceof` tests the prototype chain, which `Object.setPrototypeOf(sab, ArrayBuffer.prototype)`
+ * fakes, and a cross-realm SharedArrayBuffer fails `instanceof SharedArrayBuffer` from this realm outright; the slot can be
+ * faked by neither a prototype, a tag nor a realm. (Until round 10 the check was a pair of `byteLength` getters tried in
+ * a try/catch: correct, but it threw and caught twice for every plain value, and the encoder asks about every object and
+ * array it copies.)
  * @param {unknown} b
  * @returns {boolean}
  */
 export function isSharedBuffer(b) {
-	try {
-		AB_BYTE_LENGTH.call(b);
-		return false;
-	} catch {}
-	try {
-		SAB_BYTE_LENGTH.call(b);
-		return true;
-	} catch {}
-	return false;
+	return IS_SHARED_ARRAY_BUFFER(b);
 }
 
 /**
@@ -240,27 +234,17 @@ function snapshotValue(v, where, memo, query = false) {
 }
 
 /**
- * Whether `v` is a TypedArray or an ArrayBuffer leaf, by brand (CLDMV/digby#39, round 10): the intrinsic TypedArray
- * `Symbol.toStringTag` getter succeeds only on an object carrying the TypedArray internal slot, and the intrinsic
- * `ArrayBuffer.prototype.byteLength` getter only on one carrying the ArrayBuffer slot — neither can be faked by a
- * prototype swap or another realm, and neither runs caller code. The SharedArrayBuffer forms never reach here (they
+ * Whether `v` is a TypedArray or an ArrayBuffer leaf, by brand (CLDMV/digby#39, round 10; CLDMV/digby#69): the TypedArray
+ * and ArrayBuffer internal-slot tests, taken at load — neither can be faked by a prototype swap, a tag or another realm,
+ * neither runs caller code, and neither throws. The SharedArrayBuffer forms never reach here (they
  * are refused NOT_CLONEABLE first, by brand), and a DataView is not accepted: no decoded query carries one, so the
  * plain-data refusal stays.
  * @param {unknown} v
  * @returns {boolean}
  */
 function queryLeaf(v) {
-	if (ArrayBuffer.isView(v)) {
-		try {
-			return typeof TYPED_ARRAY_TAG.call(v) === "string";
-		} catch {}
-		return false;
-	}
-	try {
-		AB_BYTE_LENGTH.call(v);
-		return true;
-	} catch {}
-	return false;
+	// slot tests, no throw: a typed array from any realm, or a plain ArrayBuffer (never a SharedArrayBuffer, never a DataView)
+	return IS_VIEW(v) ? IS_TYPED_ARRAY(v) : IS_ARRAY_BUFFER(v);
 }
 
 /**
@@ -335,11 +319,7 @@ export function asBytes(bytes) {
 		// hostile `length` (2e8 used to allocate 200 MB inside `new Uint8Array` before failing INPUT_TOO_LARGE, and at
 		// 2**32 the pod was OOM-killed) or an iterator over a SharedArrayBuffer view is refused here, before any
 		// allocation or iteration (CLDMV/digby#39, round 8)
-		try {
-			AB_BYTE_LENGTH.call(bytes);
-		} catch {
-			return fail(WireErrorCode.VALUE_OUT_OF_RANGE, "expected a Uint8Array, an ArrayBuffer or an ArrayBufferView");
-		}
+		if (!IS_ARRAY_BUFFER(bytes)) return fail(WireErrorCode.VALUE_OUT_OF_RANGE, "expected a Uint8Array, an ArrayBuffer or an ArrayBufferView");
 		return new Uint8Array(bytes);
 	} catch (err) {
 		if (err instanceof WireError) throw err;
