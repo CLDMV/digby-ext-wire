@@ -18,7 +18,7 @@
  * a malformed value is a `WireError` (VALUE_OUT_OF_RANGE) rather than a TypeError.
  */
 
-import { TYPED_ARRAY_TAG, intrinsicBuffer, isSharedBuffer } from "../buffer.mjs";
+import { TYPED_ARRAY_TAG, intrinsicBuffer, isSharedBuffer, isView } from "../buffer.mjs";
 import { WireErrorCode, fail } from "../errors.mjs";
 
 /**
@@ -60,13 +60,13 @@ export function bytes(v, what) {
 	// and a DataView over one is not a Uint8Array at all
 	if (isSharedBuffer(buffer === null ? v : buffer))
 		fail(WireErrorCode.NOT_CLONEABLE, `${what} is a SharedArrayBuffer or a view over one; it would be read, not copied (CLDMV/digby#39, round 9)`);
-	// the type check runs no caller code until the brand getter (CLDMV/digby#39, round 9): ArrayBuffer.isView is an
+	// the type check runs no caller code until the brand getter (CLDMV/digby#39, round 9): `isView` (taken at load) is an
 	// internal-slot read, so a plain object — or a Proxy, which carries no slot of its own — is refused as the wrong
 	// type without firing a trap; a real view's Uint8Array-ness comes off the intrinsic TypedArray
 	// `Symbol.toStringTag` getter, which verifies the TypedArray slot from any realm and under any prototype swap — a
 	// cross-realm Uint8Array is accepted here exactly as decodeMessage and formatGeneric accept its octets, and a
 	// DataView wearing Uint8Array.prototype is refused (a DataView slot, not a TypedArray one)
-	if (!ArrayBuffer.isView(v)) fail(WireErrorCode.VALUE_OUT_OF_RANGE, `${what} must be a Uint8Array`);
+	if (!isView(v)) fail(WireErrorCode.VALUE_OUT_OF_RANGE, `${what} must be a Uint8Array`);
 	let tag = null;
 	try {
 		tag = TYPED_ARRAY_TAG.call(v);

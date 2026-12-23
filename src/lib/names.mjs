@@ -33,7 +33,7 @@
  * decode's walk, not the characters it materialises — see the cap's note.
  */
 
-import { MAX_MESSAGE, TYPED_ARRAY_TAG, intrinsicView, isSharedBuffer } from "./buffer.mjs";
+import { MAX_MESSAGE, TYPED_ARRAY_TAG, intrinsicView, isSharedBuffer, isView } from "./buffer.mjs";
 import { WireError, WireErrorCode, fail } from "./errors.mjs";
 
 /** The longest label (RFC 1035 2.3.4). */
@@ -152,8 +152,9 @@ function checkLength(labels) {
 
 /**
  * Format labels as a canonical absolute name. The shape is read and every label is formatted in one pass, inside the
- * refusal it feeds (CLDMV/digby#39): the reads (`Array.isArray`, the iteration, `instanceof`) can run caller code on a
- * Proxy, and any such throw is NOT_CLONEABLE, never a raw TypeError; each label is read exactly once; and the labels
+ * refusal it feeds (CLDMV/digby#39): the reads (`Array.isArray`, the iteration) can run caller code on a Proxy list, and
+ * any such throw is NOT_CLONEABLE, never a raw TypeError. A label that is itself a Proxy, revoked or not, is refused
+ * VALUE_OUT_OF_RANGE as the wrong type, with no trap fired (CLDMV/digby#69); each label is read exactly once; and the labels
  * are validated like parseName's output, so a label that is not a Uint8Array (a BigInt64Array formatted as garbage), a
  * label over 63 octets and a name over 255 octets in wire form are all refused.
  * @param {Uint8Array[]} labels
@@ -178,13 +179,13 @@ export function formatName(labels) {
 			if (isSharedBuffer(view === null ? l : view.buffer))
 				fail(WireErrorCode.NOT_CLONEABLE, "a name's label is a SharedArrayBuffer or a view over one; it would be read, not copied (CLDMV/digby#39, round 9)");
 			// the type check runs no caller code until the brand getter (CLDMV/digby#39, round 9): ArrayBuffer.isView is
-			// an internal-slot read, so a plain object — or a Proxy, which carries no slot of its own — is refused as
-			// the wrong type without firing a trap; a real view's Uint8Array-ness comes off the intrinsic TypedArray
+			// an internal-slot read (the one taken at load), so a plain object — or a Proxy, which carries no slot of its
+			// own — is refused as the wrong type without firing a trap; a real view's Uint8Array-ness comes off the intrinsic TypedArray
 			// `Symbol.toStringTag` getter ({@link TYPED_ARRAY_TAG}), which verifies the TypedArray slot from any realm
 			// and under any prototype swap — a cross-realm Uint8Array label is accepted here exactly as decodeMessage
 			// accepts its octets, and a DataView wearing Uint8Array.prototype is refused (a DataView slot, not a
 			// TypedArray one)
-			if (!ArrayBuffer.isView(l)) fail(WireErrorCode.VALUE_OUT_OF_RANGE, "a name's labels are Uint8Arrays");
+			if (!isView(l)) fail(WireErrorCode.VALUE_OUT_OF_RANGE, "a name's labels are Uint8Arrays");
 			let tag = null;
 			try {
 				tag = TYPED_ARRAY_TAG.call(l);

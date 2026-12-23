@@ -19,7 +19,7 @@
  * public functions. Callers map the code to an answer: a decode failure of a query is FORMERR, an encode failure is SERVFAIL.
  */
 
-import { intrinsicBuffer, isSharedBuffer } from "./buffer.mjs";
+import { intrinsicBuffer, isSharedBuffer, isView } from "./buffer.mjs";
 
 /**
  * The error codes, grouped by where they arise.
@@ -209,7 +209,7 @@ function boundClone(root, what) {
 	while (stack.length > 0) {
 		const [v, where] = stack.pop();
 		if (v === null || typeof v !== "object") continue;
-		if (ArrayBuffer.isView(v)) {
+		if (isView(v)) {
 			refuseShared(v, where);
 			continue;
 		}
@@ -233,7 +233,7 @@ function boundClone(root, what) {
 			const e = d.value;
 			if (e !== null && typeof e === "object") {
 				// a view is checked here and never descended into: its contents are octets, not structure
-				if (ArrayBuffer.isView(e)) refuseShared(e, `${where}.${k}`);
+				if (isView(e)) refuseShared(e, `${where}.${k}`);
 				else stack.push([e, `${where}.${k}`]);
 			}
 		}
@@ -265,7 +265,7 @@ function checkClone(root, what) {
 	while (stack.length > 0) {
 		const [v, where] = stack.pop();
 		if (v === null || typeof v !== "object") continue;
-		if (ArrayBuffer.isView(v)) {
+		if (isView(v)) {
 			refuseShared(v, where);
 			continue;
 		}
@@ -288,7 +288,7 @@ function checkClone(root, what) {
 				const e = v[i];
 				if (e !== null && typeof e === "object") {
 					// a view is checked here and never descended into: its contents are octets, not structure
-					if (ArrayBuffer.isView(e)) refuseShared(e, `${where}[${i}]`);
+					if (isView(e)) refuseShared(e, `${where}[${i}]`);
 					else stack.push([e, `${where}[${i}]`]);
 				}
 			}
@@ -298,7 +298,7 @@ function checkClone(root, what) {
 			for (const k of Object.keys(v)) {
 				const e = v[k];
 				if (e !== null && typeof e === "object") {
-					if (ArrayBuffer.isView(e)) refuseShared(e, `${where}.${k}`);
+					if (isView(e)) refuseShared(e, `${where}.${k}`);
 					else stack.push([e, `${where}.${k}`]);
 				}
 			}

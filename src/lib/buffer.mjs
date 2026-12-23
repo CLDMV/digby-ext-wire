@@ -45,16 +45,17 @@ const DATAVIEW_BYTE_LENGTH = Object.getOwnPropertyDescriptor(DataView.prototype,
 const VIEW_GETTERS = [VIEW_BUFFER, VIEW_BYTE_OFFSET, VIEW_BYTE_LENGTH];
 const DATAVIEW_GETTERS = [DATAVIEW_BUFFER, DATAVIEW_BYTE_OFFSET, DATAVIEW_BYTE_LENGTH];
 /**
- * The brand tests, taken once at load like the getters above, so a later patch of `util.types` cannot change the answer
- * (CLDMV/digby#39). `ArrayBuffer.isView` is captured here the same way; other files still call it live. Each reads an internal slot and answers true or false: none throws and none runs caller code,
- * for any value — a plain object, a Proxy (revoked included), another realm's buffer, a prototype-swapped or tag-faked one
+ * The brand tests, taken once at load like the getters above, so a later patch of `util.types` or `ArrayBuffer.isView`
+ * cannot change the answer (CLDMV/digby#39). Each reads an internal slot and answers true or false: none throws and none
+ * runs caller code, for any value — a plain object, a Proxy (revoked included), another realm's buffer, a prototype-swapped or tag-faked one
  * (CLDMV/digby#69: the getter-and-catch form this replaces threw twice for every plain value the encoder copied).
  */
 const IS_SHARED_ARRAY_BUFFER = types.isSharedArrayBuffer;
 const IS_DATA_VIEW = types.isDataView;
 const IS_TYPED_ARRAY = types.isTypedArray;
 const IS_ARRAY_BUFFER = types.isArrayBuffer;
-const IS_VIEW = ArrayBuffer.isView;
+/** `ArrayBuffer.isView`, taken at load and used by every file in place of the live built-in, so one patch cannot make two checks disagree (CLDMV/digby#69). */
+export const isView = ArrayBuffer.isView;
 /** The typed-array `Symbol.toStringTag` getter, off `%TypedArray%.prototype`: it succeeds only on an object carrying the TypedArray internal slot — from any realm, under any prototype swap — and answers with that array's tag, so a Uint8Array is recognised by brand, never by `instanceof` (CLDMV/digby#39, round 9). */
 export const TYPED_ARRAY_TAG = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag).get;
 
@@ -72,7 +73,7 @@ export const TYPED_ARRAY_TAG = Object.getOwnPropertyDescriptor(Object.getPrototy
  * @returns {{ buffer: ArrayBuffer | SharedArrayBuffer, byteOffset: number, byteLength: number } | null}
  */
 export function intrinsicView(v) {
-	if (!IS_VIEW(v)) return null;
+	if (!isView(v)) return null;
 	// the slot says which getter set fits, so a view never costs a throw; a prototype swap or a faked tag changes
 	// nothing, and each getter still verifies its receiver's slot (CLDMV/digby#39)
 	if (IS_DATA_VIEW(v)) {
@@ -89,8 +90,9 @@ export function intrinsicView(v) {
 
 /**
  * A view's buffer, read through the intrinsic getters (see {@link intrinsicView}) so an own `buffer` property cannot
- * shadow it (CLDMV/digby#39). Returns null when `v` is not a view (a plain value, a Proxy, a revoked Proxy) — every
- * caller treats null as "not a SharedArrayBuffer"; the type checks refuse those values anyway.
+ * shadow it (CLDMV/digby#39). Returns null when `v` is not a view (a plain value, a Proxy, a revoked Proxy) or is a
+ * DataView over a detached or shrunk buffer — every caller treats null as "not a SharedArrayBuffer"; the type checks
+ * refuse those values anyway.
  * @param {unknown} v
  * @returns {ArrayBuffer | SharedArrayBuffer | null}
  */
@@ -176,8 +178,8 @@ function snapshotValue(v, where, memo, query = false) {
 	if (v === null || typeof v !== "object") return v; // primitives; a function is the copy's NOT_CLONEABLE refusal
 	// every SharedArrayBuffer form, before any shape check (CLDMV/digby#39, round 9): the buffer read through the
 	// intrinsic getter, so an own `buffer` property cannot shadow it
-	if (ArrayBuffer.isView(v) ? isSharedBuffer(intrinsicBuffer(v)) : isSharedBuffer(v))
-		fail(WireErrorCode.NOT_CLONEABLE, `${where} is ${ArrayBuffer.isView(v) ? "a view over " : ""}a SharedArrayBuffer; the copy would share it, not copy it (CLDMV/digby#39)`);
+	if (isView(v) ? isSharedBuffer(intrinsicBuffer(v)) : isSharedBuffer(v))
+		fail(WireErrorCode.NOT_CLONEABLE, `${where} is ${isView(v) ? "a view over " : ""}a SharedArrayBuffer; the copy would share it, not copy it (CLDMV/digby#39)`);
 	// the shape reads below run caller code on a Proxy (a revoked Proxy included) — any such throw is the
 	// NOT_CLONEABLE refusal, never a raw TypeError (CLDMV/digby#39, round 9)
 	let tag;
@@ -252,7 +254,7 @@ function snapshotValue(v, where, memo, query = false) {
  */
 function queryLeaf(v) {
 	// slot tests, no throw: a typed array from any realm, or a plain ArrayBuffer (never a SharedArrayBuffer, never a DataView)
-	return IS_VIEW(v) ? IS_TYPED_ARRAY(v) : IS_ARRAY_BUFFER(v);
+	return isView(v) ? IS_TYPED_ARRAY(v) : IS_ARRAY_BUFFER(v);
 }
 
 /**
