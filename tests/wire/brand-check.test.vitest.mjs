@@ -312,16 +312,17 @@ describe("the check reads functions taken at load, never the live ones (CLDMV/di
 
 	it("a SharedArrayBuffer is still refused and a plain one still accepted with every getter and `util.types` brand test patched", async () => {
 		const { types } = await import("node:util");
-		const savedTypes = { ...types };
+		const brandTests = ["isSharedArrayBuffer", "isDataView", "isTypedArray", "isArrayBuffer"];
+		const savedTypes = Object.fromEntries(brandTests.map((name) => [name, types[name]]));
 		const sabInputs = sabForms.map(([what, make]) => [what, make()]);
 		const plain = new Uint8Array([1, 2, 3]);
 		const undo = patches();
-		for (const name of ["isSharedArrayBuffer", "isDataView", "isTypedArray", "isArrayBuffer"]) types[name] = () => false;
+		for (const name of brandTests) types[name] = () => false;
 		try {
 			for (const [what, v] of sabInputs) expect(code(() => encodeMessage(generic(v))), what).toBe("NOT_CLONEABLE");
 			expect(code(() => encodeMessage(generic(plain)))).toBe("no error");
 		} finally {
-			Object.assign(types, savedTypes);
+			for (const name of brandTests) types[name] = savedTypes[name];
 			undo();
 		}
 	});
