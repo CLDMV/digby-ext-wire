@@ -54,7 +54,10 @@ const IS_SHARED_ARRAY_BUFFER = types.isSharedArrayBuffer;
 const IS_DATA_VIEW = types.isDataView;
 const IS_TYPED_ARRAY = types.isTypedArray;
 const IS_ARRAY_BUFFER = types.isArrayBuffer;
-/** `ArrayBuffer.isView`, taken at load and used by every file in place of the live built-in, so one patch cannot make two checks disagree (CLDMV/digby#69). */
+/**
+ * `ArrayBuffer.isView`, taken at load and used by every file in place of the live built-in, so one patch cannot make two
+ * checks disagree (CLDMV/digby#69).
+ */
 export const isView = ArrayBuffer.isView;
 /** The typed-array `Symbol.toStringTag` getter, off `%TypedArray%.prototype`: it succeeds only on an object carrying the TypedArray internal slot — from any realm, under any prototype swap — and answers with that array's tag, so a Uint8Array is recognised by brand, never by `instanceof` (CLDMV/digby#39, round 9). */
 export const TYPED_ARRAY_TAG = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag).get;
