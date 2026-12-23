@@ -87,7 +87,13 @@ const sabForms = [
 ];
 
 /** The forms that are a buffer, not a view over one. */
-const bareSabs = sabForms.filter(([name]) => name.includes("SharedArrayBuffer") && !/view|Uint8Array|DataView|own buffer/.test(name));
+const bareSabs = [
+	["a bare SharedArrayBuffer", () => new SharedArrayBuffer(8)],
+	["a growable SharedArrayBuffer", () => new SharedArrayBuffer(8, { maxByteLength: 16 })],
+	["a SharedArrayBuffer wearing ArrayBuffer.prototype", () => Object.setPrototypeOf(new SharedArrayBuffer(8), ArrayBuffer.prototype)],
+	["a SharedArrayBuffer with a faked ArrayBuffer tag", () => Object.defineProperty(new SharedArrayBuffer(8), Symbol.toStringTag, { value: "ArrayBuffer" })],
+	["a cross-realm SharedArrayBuffer", () => runInNewContext("new SharedArrayBuffer(8)")]
+];
 
 /** Values that are not a SharedArrayBuffer and carry no buffer: the check must answer "no" without a throw. */
 const notBuffers = [
@@ -147,7 +153,6 @@ describe("the throw counter itself", () => {
 	});
 
 	describe("no exception is thrown on the encode path (CLDMV/digby#69)", () => {
-		// a first call outside the count, so lazy module setup is not in it
 		const replies = {
 			"one A record": message([A(1)]),
 			"ten A records": message(Array.from({ length: 10 }, (_, i) => A(i))),
@@ -157,7 +162,7 @@ describe("the throw counter itself", () => {
 		};
 		for (const [what, reply] of Object.entries(replies))
 			it(`encoding ${what} throws nothing`, () => {
-				encodeMessage(reply);
+				encodeMessage(reply); // a first call outside the count, so lazy module setup is not in it
 				expect(countThrows(() => encodeMessage(reply))).toBe(0);
 			});
 
@@ -275,18 +280,18 @@ describe("the check reads functions taken at load, never the live ones (CLDMV/di
 		return () => restore.reverse().forEach((fn) => fn());
 	};
 
-	it("a SharedArrayBuffer is still refused and a plain one still accepted with every getter patched", async () => {
+	it("a SharedArrayBuffer is still refused and a plain one still accepted with every getter and `util.types` brand test patched", async () => {
 		const { types } = await import("node:util");
-		const savedType = types.isSharedArrayBuffer;
+		const savedTypes = { ...types };
 		const sabInputs = sabForms.map(([what, make]) => [what, make()]);
 		const plain = new Uint8Array([1, 2, 3]);
 		const undo = patches();
-		types.isSharedArrayBuffer = () => false;
+		for (const name of ["isSharedArrayBuffer", "isDataView", "isTypedArray", "isArrayBuffer"]) types[name] = () => false;
 		try {
 			for (const [what, v] of sabInputs) expect(code(() => encodeMessage(generic(v))), what).toBe("NOT_CLONEABLE");
 			expect(code(() => encodeMessage(generic(plain)))).toBe("no error");
 		} finally {
-			types.isSharedArrayBuffer = savedType;
+			Object.assign(types, savedTypes);
 			undo();
 		}
 	});

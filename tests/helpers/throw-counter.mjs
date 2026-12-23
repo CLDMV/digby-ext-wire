@@ -65,13 +65,16 @@ export async function startThrowCounter() {
 	Atomics.store(ctl, 0, 0);
 	worker = new Worker(WORKER_SOURCE, { eval: true, workerData: { control } });
 	await new Promise((resolve, reject) => {
-		worker.once("error", reject);
 		const timer = setInterval(() => {
 			if (Atomics.load(ctl, 0) === -1) {
 				clearInterval(timer);
 				resolve();
 			}
 		}, 5);
+		worker.once("error", (err) => {
+			clearInterval(timer);
+			reject(err);
+		});
 	});
 }
 

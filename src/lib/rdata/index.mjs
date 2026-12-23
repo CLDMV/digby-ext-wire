@@ -132,10 +132,10 @@ export function decodeRdataBytes(type, octets) {
 	// {@link intrinsicView}, the same path as every other byte entry (CLDMV/digby#39, round 8): the caller's own
 	// `byteLength` property used to be read here — a value of 20 on a 4-octet array decoded 16 phantom empty strings,
 	// and a throwing own getter was refused while formatGeneric, going through the intrinsic getters, accepted the
-	// same value. The buffer is brand-checked with the intrinsic getter, never `instanceof` (CLDMV/digby#39, round 8):
+	// same value. The buffer is brand-checked by its internal slot, never `instanceof` (CLDMV/digby#39, round 8):
 	// a SharedArrayBuffer wearing `ArrayBuffer.prototype` passed the old check and its octets were read, and a
-	// cross-realm one failed `instanceof SharedArrayBuffer` from this realm outright. The instanceof and the
-	// buffer/byteLength reads can fire the caller's traps, so they sit inside the refusal they feed.
+	// cross-realm one failed `instanceof SharedArrayBuffer` from this realm outright. The reads sit inside the
+	// refusal they feed, so a throw from any of them is still the refusal.
 	let copy;
 	try {
 		const src = bytes(octets, "rdata");

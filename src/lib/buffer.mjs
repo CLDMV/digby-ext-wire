@@ -45,8 +45,8 @@ const DATAVIEW_BYTE_LENGTH = Object.getOwnPropertyDescriptor(DataView.prototype,
 const VIEW_GETTERS = [VIEW_BUFFER, VIEW_BYTE_OFFSET, VIEW_BYTE_LENGTH];
 const DATAVIEW_GETTERS = [DATAVIEW_BUFFER, DATAVIEW_BYTE_OFFSET, DATAVIEW_BYTE_LENGTH];
 /**
- * The brand tests, taken once at load like the getters above, so a later patch of `util.types` or `ArrayBuffer` cannot change
- * the answer (CLDMV/digby#39). Each reads an internal slot and answers true or false: none throws and none runs caller code,
+ * The brand tests, taken once at load like the getters above, so a later patch of `util.types` cannot change the answer
+ * (CLDMV/digby#39). `ArrayBuffer.isView` is captured here the same way; other files still call it live. Each reads an internal slot and answers true or false: none throws and none runs caller code,
  * for any value — a plain object, a Proxy (revoked included), another realm's buffer, a prototype-swapped or tag-faked one
  * (CLDMV/digby#69: the getter-and-catch form this replaces threw twice for every plain value the encoder copied).
  */
@@ -96,9 +96,8 @@ export function intrinsicBuffer(v) {
  * caller code, so a plain object, an array, a string, a normal ArrayBuffer, a Proxy and a revoked Proxy all answer false
  * at the cost of one call. `instanceof` tests the prototype chain, which `Object.setPrototypeOf(sab, ArrayBuffer.prototype)`
  * fakes, and a cross-realm SharedArrayBuffer fails `instanceof SharedArrayBuffer` from this realm outright; the slot can be
- * faked by neither a prototype, a tag nor a realm. (Until round 10 the check was a pair of `byteLength` getters tried in
- * a try/catch: correct, but it threw and caught twice for every plain value, and the encoder asks about every object and
- * array it copies.)
+ * faked by neither a prototype, a tag nor a realm. (The check was once a pair of `byteLength` getters tried in a try/catch:
+ * correct, but it threw and caught twice for every plain value, and the encoder asks about every object and array it copies.)
  * @param {unknown} b
  * @returns {boolean}
  */
@@ -299,12 +298,12 @@ export function snapshotQuery(query, what) {
  * @returns {Uint8Array}
  */
 export function asBytes(bytes) {
-	// `instanceof` and the intrinsic reads can fire a Proxy's traps (a revoked Proxy throws for `instanceof`'s
-	// getPrototypeOf) — any such throw means the input cannot be read as octets, which is the VALUE_OUT_OF_RANGE refusal
-	// (CLDMV/digby#39). The view is built only from the intrinsic buffer, byteOffset and byteLength (CLDMV/digby#39):
+	// the slot tests and the intrinsic reads run no caller code and never throw for a plain value or a Proxy; the catch
+	// below stays for any throw that is not a WireError, which means the input cannot be read as octets, the
+	// VALUE_OUT_OF_RANGE refusal (CLDMV/digby#39). The view is built only from the intrinsic buffer, byteOffset and byteLength (CLDMV/digby#39):
 	// every byte-taking entry — decodeMessage, frameTcp, TcpFramer.push, formatGeneric — refuses every SAB form here,
 	// bare SABs included, and no own `buffer`, `byteOffset` or `byteLength` property can shadow any of the three reads.
-	// The buffer itself is brand-checked with the intrinsic getters, never `instanceof` (CLDMV/digby#39, round 8): a
+	// The buffer itself is brand-checked by its internal slot, never `instanceof` (CLDMV/digby#39, round 8): a
 	// SharedArrayBuffer wearing `ArrayBuffer.prototype` passed the old `instanceof` check and was copied, and a
 	// cross-realm one failed `instanceof SharedArrayBuffer` from this realm outright.
 	try {
