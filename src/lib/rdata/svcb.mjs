@@ -84,6 +84,8 @@ function readValue(key, r) {
 			if (len === 0) badParam("ech is not empty", at);
 			return r.rest();
 		case SVC_KEY.dohpath:
+			// a URI template (RFC 9461 5), so never empty (CLDMV/digby#106)
+			if (len === 0) badParam("dohpath is not empty", at);
 			try {
 				return utf8Strict.decode(r.rest());
 			} catch {
@@ -135,6 +137,7 @@ function writeValue(w, key, value) {
 			return;
 		case SVC_KEY.dohpath: {
 			const text = string(value, name);
+			if (text.length === 0) badParam("dohpath is not empty");
 			// a lone surrogate would silently encode as U+FFFD (CLDMV/digby#38)
 			if (!text.isWellFormed()) badParam("dohpath is not well-formed Unicode: a lone surrogate would encode as U+FFFD");
 			w.raw(utf8.encode(text));
