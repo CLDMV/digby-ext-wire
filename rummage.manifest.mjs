@@ -69,6 +69,7 @@ export default {
 		"rdata.encode",
 		"rdata.decode",
 		"rdata.generic",
+		"rdata.canonical",
 		// names
 		"domain.parse",
 		"domain.format",
@@ -76,6 +77,12 @@ export default {
 		"domain.key",
 		"domain.equal",
 		"domain.count",
+		"domain.compare",
+		"domain.octets",
+		// DNSSEC
+		"key.tag",
+		"base32.encode",
+		"base32.decode",
 		// mnemonics
 		"type.mnemonic",
 		"type.parse",
