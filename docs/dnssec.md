@@ -67,4 +67,4 @@ RFC 4648 section 7 as NSEC3 writes it (RFC 5155 section 3.3). Decoding is strict
 
 ## DNAME
 
-DNAME (type 39) is typed on the wire: `{ target }`, like CNAME. The target is written without compression and is read compressed or not (RFC 6672 section 2.5). Its text is the generic `\# <length> <hex>` form only, so a name written as text is refused. `rdata.canonical` lowers the target.
+DNAME (type 39) is typed on the wire: `{ target }`, like CNAME. The target is written without compression (RFC 6672 section 2.5); a compressed one is still read, as every name is. Its text is the generic `\# <length> <hex>` form only, so a name written as text is refused. `rdata.canonical` lowers the target.

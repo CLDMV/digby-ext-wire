@@ -99,7 +99,7 @@ export const NS = singleName("NS", true);
 export const CNAME = singleName("CNAME", true);
 export const PTR = singleName("PTR", true);
 
-/** DNAME (RFC 6672 2.5): the target is never compressed, and is read compressed or not. Its text is the generic form only. */
+/** DNAME: the target is never sent compressed (RFC 6672 2.5); a compressed one is still read. Its text is the generic form only. */
 export const DNAME = { ...singleName("DNAME", false), parse: null, format: null };
 
 /** @type {import("./common.mjs").RdataCodec} */

@@ -15,7 +15,8 @@
 
 /**
  * @fileoverview DNAME (type 39) as `{ target }` on the wire and in the RFC 3597 generic form in text (CLDMV/digby#16).
- * RFC 6672 2.5: the target "MUST NOT be compressed when sent over the wire", and a compressed one is still read.
+ * RFC 6672 2.5: the target "MUST NOT be sent out in compressed form". A compressed one is still read, as this codec
+ * reads every name.
  */
 
 import { describe, expect, it } from "vitest";
