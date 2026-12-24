@@ -155,7 +155,9 @@ describe("address.holds", () => {
 });
 
 describe("what is no address", () => {
-	const NONE = () => [new Uint8Array(0), new Uint8Array(3), new Uint8Array(5), new Uint8Array(17), [10, 0, 0, 1], "10.0.0.1", null, new DataView(new ArrayBuffer(4)), new Uint16Array(4)];
+	/** A Uint8Array of `size` octets that says it has `length`. */
+	const sized = (size, length) => Object.defineProperty(new Uint8Array(size), "length", { value: length });
+	const NONE = () => [new Uint8Array(0), new Uint8Array(3), new Uint8Array(5), new Uint8Array(17), [10, 0, 0, 1], "10.0.0.1", null, new DataView(new ArrayBuffer(4)), new Uint16Array(4), sized(5, 4), sized(4, 16)];
 
 	it.each([
 		["holds", (value) => wire.address.holds({ octets: of("10.0.0.0"), length: 8 }, value)],

@@ -19,6 +19,7 @@
  * is given.
  */
 
+import { intrinsicView } from "./buffer.mjs";
 import { WireError, WireErrorCode, fail } from "./errors.mjs";
 import { bytes } from "./rdata/common.mjs";
 import { parseIPv4, parseIPv6 } from "./text.mjs";
@@ -62,7 +63,9 @@ function covers(range, octets) {
 /** The octets, when they are an address. */
 function address(octets) {
 	bytes(octets, "an address");
-	if (octets.length !== 4 && octets.length !== 16) fail(WireErrorCode.VALUE_OUT_OF_RANGE, "an address is 4 or 16 octets");
+	// the size the array really has: an own `length` property must not stand in for it (CLDMV/digby#39)
+	const size = intrinsicView(octets).byteLength;
+	if ((size !== 4 && size !== 16) || octets.length !== size) fail(WireErrorCode.VALUE_OUT_OF_RANGE, "an address is 4 or 16 octets");
 	return octets;
 }
 
