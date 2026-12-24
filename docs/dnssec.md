@@ -28,13 +28,13 @@ self.wire.base32.decode("cpnmuoj1e8"); // the six octets of "foobar"
 
 | Type | Held as | Lowered |
 |---|---|---|
-| NS, CNAME, PTR | typed | the name |
+| NS, CNAME, PTR, DNAME | typed | the name |
 | SOA | typed | both names |
 | MX | typed | the exchange |
 | SRV | typed | the target |
 | NAPTR | typed | the replacement |
 | RRSIG | typed | the signer (RFC 6840 section 5.1) |
-| MD, MF, MB, MG, MR, DNAME | raw octets | the name |
+| MD, MF, MB, MG, MR | raw octets | the name |
 | MINFO, RP | raw octets | both names |
 | AFSDB, RT, KX | raw octets | the name behind the 16-bit number |
 | PX | raw octets | both names |
@@ -67,4 +67,4 @@ RFC 4648 section 7 as NSEC3 writes it (RFC 5155 section 3.3). Decoding is strict
 
 ## DNAME
 
-DNAME (type 39) has no typed codec yet: its rdata is raw octets and its text is the generic `\# <length> <hex>` form.
+DNAME (type 39) is typed on the wire: `{ target }`, like CNAME. The target is written without compression and is read compressed or not (RFC 6672 section 2.5). Its text is the generic `\# <length> <hex>` form only, so a name written as text is refused. `rdata.canonical` lowers the target.

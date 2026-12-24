@@ -18,7 +18,7 @@
  * (RFC 3403), CAA (RFC 8659), TLSA (RFC 6698) and SSHFP (RFC 4255).
  *
  * Only the RFC 1035 types (NS, CNAME, PTR, MX, SOA) compress the names in their rdata on encode (RFC 3597 4); every type's
- * names are decompressed on decode.
+ * names are decompressed on decode. DNAME (RFC 6672) is one name, written uncompressed and typed on the wire only.
  */
 
 import { canonicalName, readName, writeName } from "../names.mjs";
@@ -97,6 +97,9 @@ function singleName(type, compress) {
 export const NS = singleName("NS", true);
 export const CNAME = singleName("CNAME", true);
 export const PTR = singleName("PTR", true);
+
+/** DNAME (RFC 6672 2.5): the target is never compressed, and is read compressed or not. Its text is the generic form only. */
+export const DNAME = { ...singleName("DNAME", false), parse: null, format: null };
 
 /** @type {import("./common.mjs").RdataCodec} */
 export const MX = {

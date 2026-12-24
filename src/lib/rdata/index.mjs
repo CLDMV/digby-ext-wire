@@ -25,7 +25,7 @@ import { CLASS, TYPE, typeToString } from "../constants.mjs";
 import { readOptions, writeOptions } from "../edns.mjs";
 import { WireError, WireErrorCode, cloneInput, describe, fail } from "../errors.mjs";
 import { Tokens, fromHex, toHex, tokenize } from "../text.mjs";
-import { A, AAAA, CAA, CNAME, MX, NAPTR, NS, PTR, SOA, SRV, SSHFP, TLSA, TXT } from "./basic.mjs";
+import { A, AAAA, CAA, CNAME, DNAME, MX, NAPTR, NS, PTR, SOA, SRV, SSHFP, TLSA, TXT } from "./basic.mjs";
 import { badRdata, bytes, obj } from "./common.mjs";
 import { CDNSKEY, CDS, DNSKEY, DS, NSEC, NSEC3, NSEC3PARAM, RRSIG } from "./dnssec.mjs";
 import { HTTPS, SVCB } from "./svcb.mjs";
@@ -68,6 +68,7 @@ const CODECS = new Map([
 	[TYPE.CNAME, CNAME],
 	[TYPE.SOA, SOA],
 	[TYPE.PTR, PTR],
+	[TYPE.DNAME, DNAME],
 	[TYPE.MX, MX],
 	[TYPE.TXT, TXT],
 	[TYPE.AAAA, AAAA],
@@ -223,6 +224,7 @@ export function parseRdataTokens(type, t, origin, cls) {
  * Whether a type's presentation form is the RFC 3597 generic `\# <length> <hex>`: the types with no typed codec, and OPT —
  * typed on the wire, generic in text (its codec has no presentation form of its own). presentation.mjs uses it to refuse the
  * zero-length generic form under class ANY or NONE, where it would read back as the RFC 2136 update form (CLDMV/digby#37).
+ * DNAME is typed on the wire and generic in text in the same way.
  * @param {number} type
  * @returns {boolean}
  */
