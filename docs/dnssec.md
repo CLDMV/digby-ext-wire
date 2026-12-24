@@ -68,3 +68,21 @@ RFC 4648 section 7 as NSEC3 writes it (RFC 5155 section 3.3). Decoding is strict
 ## DNAME
 
 DNAME (type 39) has no typed codec yet: its rdata is raw octets and its text is the generic `\# <length> <hex>` form.
+
+## Names and addresses
+
+One answer each for the extensions that ask about names and addresses.
+
+| Leaf | What it answers |
+|---|---|
+| `domain.within(name, zone)` | Whether the name is at or below the zone, by whole labels, ASCII letters alike. Strictly below is this and not `domain.equal`. |
+| `domain.last(name, count)` | The name made of the last `count` labels; 0 gives `.`. |
+| `domain.rebase(name, owner, target)` | The name, strictly below `owner`, moved under `target`; `null` when that is over 255 octets. |
+| `address.octets(text)` | The 4 or 16 octets of an address, or `null`. A zone index, a port or brackets make it `null`. |
+| `address.inner(octets)` | `{ form, octets }` of the IPv4 address in a `mapped`, `translated` or `tunnelled` one, or `null`. |
+| `address.range(text)` | `{ octets, length, exact }` of an address or `address/length`, or `null`. Bits after the prefix are cleared and `exact` is false. |
+| `address.holds(range, octets)` | Whether the range holds the address. |
+| `address.standard(octets)` | Whether the address is in 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 169.254.0.0/16, 100.64.0.0/10, ::1/128, fe80::/10 or fc00::/7, as given. |
+| `address.private(octets)` | `standard`, or the IPv4 address inside it is, or it lies in 64:ff9b:1::/48. |
+
+The nine private ranges stand in the codec because zones, views and the resolver all have to give the same answer, and each of them already calls the codec. A list kept in each of them would drift apart.

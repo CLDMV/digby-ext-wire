@@ -143,9 +143,15 @@ function finishLabel(octets) {
 	return Uint8Array.from(octets);
 }
 
-function checkLength(labels) {
+/** The octets a name of these labels takes on the wire, the root label included. */
+function wireLength(labels) {
 	let n = 1;
 	for (const l of labels) n += l.length + 1;
+	return n;
+}
+
+function checkLength(labels) {
+	const n = wireLength(labels);
 	if (n > MAX_NAME) fail(WireErrorCode.NAME_TOO_LONG, `a name is at most ${MAX_NAME} octets in wire form, got ${n}`);
 	return n;
 }
@@ -250,6 +256,51 @@ function lowerKey(labels) {
  */
 export function labelCount(name) {
 	return parseName(name).length;
+}
+
+/** Whether the labels end in the labels of `suffix`, by whole labels, ASCII letters alike. */
+function endsWith(labels, suffix) {
+	return labels.length >= suffix.length && lowerKey(labels.slice(labels.length - suffix.length)) === lowerKey(suffix);
+}
+
+/**
+ * Whether `name` is at or below `zone`. Strictly below is this and not {@link namesEqual}.
+ * @param {string} name
+ * @param {string} zone
+ * @returns {boolean}
+ */
+export function nameWithin(name, zone) {
+	return endsWith(parseName(name), parseName(zone));
+}
+
+/**
+ * The name made of the last `count` labels of `name`, its letters kept; 0 gives the root.
+ * @param {string} name
+ * @param {number} count
+ * @returns {string}
+ * @throws {import("./errors.mjs").WireError} VALUE_OUT_OF_RANGE for a count that is not a whole number the name has
+ */
+export function lastLabels(name, count) {
+	const labels = parseName(name);
+	if (!Number.isInteger(count) || count < 0 || count > labels.length) fail(WireErrorCode.VALUE_OUT_OF_RANGE, `a count of labels is 0 to ${labels.length} here`);
+	return formatName(labels.slice(labels.length - count));
+}
+
+/**
+ * `name` with `owner` at its end replaced by `target`, as DNAME substitution does (RFC 6672 2.2), the letters kept.
+ * @param {string} name - strictly below `owner`
+ * @param {string} owner
+ * @param {string} target
+ * @returns {string|null} null when the result would be over {@link MAX_NAME} octets
+ * @throws {import("./errors.mjs").WireError} VALUE_OUT_OF_RANGE when the name is not strictly below the owner
+ */
+export function rebaseName(name, owner, target) {
+	const labels = parseName(name);
+	const from = parseName(owner);
+	const to = parseName(target);
+	if (labels.length === from.length || !endsWith(labels, from)) fail(WireErrorCode.VALUE_OUT_OF_RANGE, "the name is not below the owner");
+	const out = labels.slice(0, labels.length - from.length).concat(to);
+	return wireLength(out) > MAX_NAME ? null : formatName(out);
 }
 
 /**

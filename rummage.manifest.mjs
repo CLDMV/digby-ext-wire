@@ -79,6 +79,16 @@ export default {
 		"domain.count",
 		"domain.compare",
 		"domain.octets",
+		"domain.within",
+		"domain.last",
+		"domain.rebase",
+		// addresses
+		"address.octets",
+		"address.inner",
+		"address.range",
+		"address.holds",
+		"address.standard",
+		"address.private",
 		// DNSSEC
 		"key.tag",
 		"base32.encode",
