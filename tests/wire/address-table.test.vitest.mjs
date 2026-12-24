@@ -99,7 +99,7 @@ describe("address.table", () => {
 		const first = [probe.next(), probe.next()];
 		let previous = probe.next();
 		let repeats = 0;
-		for (let i = 0; i < 200_000; i++) {
+		for (let i = 0; i < 300_000; i++) {
 			const now = probe.next();
 			if (previous === first[0] && now === first[1]) repeats++;
 			previous = now;
