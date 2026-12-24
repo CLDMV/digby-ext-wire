@@ -84,7 +84,7 @@ function readValue(key, r) {
 			if (len === 0) badParam("ech is not empty", at);
 			return r.rest();
 		case SVC_KEY.dohpath:
-			// a URI template (RFC 9461 5), so never empty (CLDMV/digby#106)
+			// the path template must hold a dns variable (RFC 9461 5), so it is never empty (CLDMV/digby#106)
 			if (len === 0) badParam("dohpath is not empty", at);
 			try {
 				return utf8Strict.decode(r.rest());
