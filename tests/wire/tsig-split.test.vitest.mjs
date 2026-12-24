@@ -124,6 +124,12 @@ describe("tsig.split and tsig.variables (RFC 8945)", () => {
 		// the capture holds what it says: an answer to a good key, and NOTAUTH to a bad one (RFC 8945 5.2)
 		for (const entry of ENTRIES) expect(wire.decode(entry.messages[1].data).rcode, entry.name).toBe(entry.kind in SIGNED_ERRORS ? 9 : 0);
 		for (const entry of ENTRIES.filter((e) => e.kind in SIGNED_ERRORS)) {
+			// RFC 8945 5.2.1 says an unknown key is answered with an unsigned TSIG of error BADKEY; the captured Knot DNS
+			// reply carries no TSIG at all
+			if (entry.program === "Knot DNS" && entry.kind === "unknown-key") {
+				expect(wire.tsig.split(entry.messages[1].data), entry.name).toBeNull();
+				continue;
+			}
 			const { record: answered } = wire.tsig.split(entry.messages[1].data);
 			expect(answered.data.mac, entry.name).toHaveLength(0);
 			expect(answered.data.error, entry.name).toBe(SIGNED_ERRORS[entry.kind]);
