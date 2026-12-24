@@ -84,5 +84,9 @@ One answer each for the extensions that ask about names and addresses.
 | `address.holds(range, octets)` | Whether the range holds the address. |
 | `address.standard(octets)` | Whether the address is in 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 169.254.0.0/16, 100.64.0.0/10, ::1/128, fe80::/10 or fc00::/7, as given. |
 | `address.private(octets)` | `standard`, or the IPv4 address inside it is, or it lies in 64:ff9b:1::/48. |
+| `address.text(octets)` | The address written as A and AAAA rdata are; 16 octets stay IPv6, also a mapped one. |
+| `address.table(entries)` | A table over `{ range }` entries; its `find(octets)` gives the entry with the longest range that holds the address, or `null`. |
+
+When two entries of a table have the same range, the first one in the list is the one found.
 
 The nine private ranges stand in the codec because zones, views and the resolver all have to give the same answer, and each of them already calls the codec. A list kept in each of them would drift apart.

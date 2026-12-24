@@ -14,15 +14,15 @@
  */
 
 /**
- * @fileoverview IP addresses as octets: reading one from text, the IPv4 address an IPv6 one carries, ranges, and which
- * addresses are private (CLDMV/digby#16, CLDMV/digby#122). An address is 4 or 16 octets. Nothing here changes what it
+ * @fileoverview IP addresses as octets: reading one from text and writing it, the IPv4 address an IPv6 one carries,
+ * ranges, the most specific of several ranges, and which addresses are private (CLDMV/digby#16, CLDMV/digby#122). An address is 4 or 16 octets. Nothing here changes what it
  * is given.
  */
 
 import { intrinsicView } from "./buffer.mjs";
 import { WireError, WireErrorCode, fail } from "./errors.mjs";
 import { bytes } from "./rdata/common.mjs";
-import { parseIPv4, parseIPv6 } from "./text.mjs";
+import { formatIPv4, formatIPv6, parseIPv4, parseIPv6 } from "./text.mjs";
 
 /** The bits of octet `i` that a prefix of `length` bits covers. */
 const maskAt = (length, i) => (0xff << (8 - Math.min(8, Math.max(0, length - 8 * i)))) & 0xff;
@@ -58,6 +58,13 @@ function covers(range, octets) {
 	if (range.octets.length !== octets.length) return false;
 	for (let i = 0; i * 8 < range.length; i++) if ((range.octets[i] ^ octets[i]) & maskAt(range.length, i)) return false;
 	return true;
+}
+
+/** The first `length` bits of the octets as a Map key; two addresses with the same key lie in the same range. */
+function prefixKey(octets, length) {
+	let key = "";
+	for (let i = 0; i * 8 < length; i++) key += String.fromCharCode(octets[i] & maskAt(length, i));
+	return key;
 }
 
 /** The octets, when they are an address: a plain view of them, so nothing set on the array is read after this. */
@@ -171,4 +178,63 @@ export function privateAddress(octets) {
 	if (standardAddress(octets) || covers(LOCAL_TRANSLATION, octets)) return true;
 	const carried = innerAddress(octets);
 	return carried !== null && standardAddress(carried.octets);
+}
+
+/**
+ * An address written as text, in the form the codec writes A and AAAA rdata. 16 octets are written as IPv6, also when
+ * they carry an IPv4 address.
+ * @param {Uint8Array} octets
+ * @returns {string}
+ */
+export function addressText(octets) {
+	const given = address(octets);
+	return given.length === 4 ? formatIPv4(given) : formatIPv6(given);
+}
+
+/**
+ * A table over ranges that finds the most specific one holding an address. The entries are read once, here; `exact` is
+ * not looked at. Of two entries with the same range, the first counts.
+ * @param {Array<{ range: { octets: Uint8Array, length: number } }>} entries
+ * @returns {{ find: (octets: Uint8Array) => object|null }} `find` gives the entry itself whose range holds the address
+ *   and is the longest, or null
+ */
+export function addressTable(entries) {
+	let count = null;
+	try {
+		if (Array.isArray(entries)) count = Number(entries.length);
+	} catch {
+		// a revoked Proxy throws from Array.isArray, a Proxy's trap from `length`: it is no list
+	}
+	if (count === null) fail(WireErrorCode.VALUE_OUT_OF_RANGE, "a table is made from a list of entries");
+	// per family (4 or 16 octets): a Map per prefix length, from prefix key to entry
+	const families = { 4: new Map(), 16: new Map() };
+	for (let i = 0; i < count; i++) {
+		let entry;
+		let octets;
+		let length;
+		try {
+			entry = entries[i];
+			({ octets, length } = rangeOf(entry.range));
+		} catch {
+			// no entry, a range that does not fit, or a getter or trap that throws: a bad entry, named by where it stands
+			fail(WireErrorCode.VALUE_OUT_OF_RANGE, `entry ${i} has no range { octets, length } that fits`);
+		}
+		const lengths = families[octets.length];
+		if (!lengths.has(length)) lengths.set(length, new Map());
+		const byKey = lengths.get(length);
+		const key = prefixKey(octets, length);
+		if (!byKey.has(key)) byKey.set(key, entry);
+	}
+	const longestFirst = (lengths) => [...lengths].sort((a, b) => b[0] - a[0]);
+	const ordered = { 4: longestFirst(families[4]), 16: longestFirst(families[16]) };
+	return {
+		find(octets) {
+			const given = address(octets);
+			for (const [length, byKey] of ordered[given.length]) {
+				const entry = byKey.get(prefixKey(given, length));
+				if (entry !== undefined) return entry;
+			}
+			return null;
+		}
+	};
 }

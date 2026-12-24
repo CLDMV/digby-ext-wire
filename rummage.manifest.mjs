@@ -89,6 +89,8 @@ export default {
 		"address.holds",
 		"address.standard",
 		"address.private",
+		"address.text",
+		"address.table",
 		// DNSSEC
 		"key.tag",
 		"base32.encode",
