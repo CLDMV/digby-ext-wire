@@ -25,9 +25,8 @@ import { encodeRdataBytes } from "./rdata/index.mjs";
  * The key tag of a DNSKEY (or CDNSKEY) rdata: "the sum of the wire format of the DNSKEY RDATA broken into 2 octet
  * groups ... ignoring any carry bits", as the reference function of RFC 4034 appendix B computes it.
  *
- * Algorithm 1 (RSA/MD5) is refused. Appendix B.1 gives it another rule, and words it two ways that disagree: "the most
- * significant 16 bits of the least significant 24 bits in the public key modulus (in other words, the 4th to last and
- * 3rd to last octets of the public key modulus)". Of the last three octets, the upper two are the 3rd and 2nd to last.
+ * Algorithm 1 (RSA/MD5) is refused: it is not to be used, and appendix B.1 gives it another rule (two octets of the
+ * modulus, the 3rd and 2nd to last by verified erratum 193).
  * @param {{ flags: number, protocol: number, algorithm: number, publicKey: Uint8Array }} data
  * @returns {number} 0 to 65535
  */

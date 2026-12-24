@@ -120,7 +120,7 @@ describe("key.tag (RFC 4034 appendix B)", () => {
 		expect(wire.key.tag({ flags: 257, protocol: 3, algorithm: 13, publicKey: raw("ab") })).toBe(0xaf0e);
 	});
 
-	it("refuses algorithm 1, whose rule appendix B.1 words two ways", () => {
+	it("refuses algorithm 1, which has a rule of its own and is not to be used", () => {
 		expect(code(() => wire.key.tag({ flags: 256, protocol: 3, algorithm: 1, publicKey: raw("0103aabbccdd") }))).toBe("VALUE_OUT_OF_RANGE");
 	});
 

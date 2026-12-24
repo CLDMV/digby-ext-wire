@@ -59,7 +59,7 @@ Labels are compared from the right, each as a string of unsigned octets with US-
 
 ## Key tag
 
-The sum of RFC 4034 appendix B. Algorithm 1 (RSA/MD5) is refused with `VALUE_OUT_OF_RANGE`: appendix B.1 words its rule two ways that disagree, and the algorithm is not to be used.
+The sum of RFC 4034 appendix B. Algorithm 1 (RSA/MD5) has a rule of its own (appendix B.1, erratum 193) and is not to be used, so it is refused with `VALUE_OUT_OF_RANGE`. Leave out the keys whose algorithm you don't support before you ask for tags: one such key in a set must not fail the others.
 
 ## Base32hex
 
