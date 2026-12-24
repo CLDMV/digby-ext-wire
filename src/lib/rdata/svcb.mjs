@@ -32,7 +32,8 @@ import { escapeBytes, formatIPv4, formatIPv6, fromBase64, parseIPv4, parseIPv6, 
 import { array, bytes, obj, string } from "./common.mjs";
 
 const badParam = (msg, offset) => fail(WireErrorCode.BAD_SVCPARAM, msg, offset);
-const utf8Strict = new TextDecoder("utf-8", { fatal: true });
+// ignoreBOM keeps a leading byte order mark: the octets must come out as they went in (CLDMV/digby#100)
+const utf8Strict = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const utf8 = new TextEncoder();
 
 /**
