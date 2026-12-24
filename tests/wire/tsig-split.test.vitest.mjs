@@ -121,6 +121,8 @@ describe("tsig.split and tsig.variables (RFC 8945)", () => {
 		const checked = ENTRIES.flatMap((e) => firstTwo(e));
 		expect(checked).toHaveLength(20);
 		expect(checked.filter((c) => c.got !== c.sent).map((c) => c.what)).toEqual([]);
+		// the capture holds what it says: an answer to a good key, and NOTAUTH to a bad one (RFC 8945 5.2)
+		for (const entry of ENTRIES) expect(wire.decode(entry.messages[1].data).rcode, entry.name).toBe(entry.kind in SIGNED_ERRORS ? 9 : 0);
 		for (const entry of ENTRIES.filter((e) => e.kind in SIGNED_ERRORS)) {
 			const { record: answered } = wire.tsig.split(entry.messages[1].data);
 			expect(answered.data.mac, entry.name).toHaveLength(0);

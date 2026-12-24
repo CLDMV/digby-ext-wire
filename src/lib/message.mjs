@@ -461,6 +461,20 @@ function tsigEnvelopeFault(cls, ttl) {
 }
 
 /**
+ * A caller's TSIG record, copied once, with its type checked.
+ *
+ * @param {object} tsigRecord
+ * @param {string} wants - the start of the refusal for another type
+ * @returns {object} the copy
+ * @throws {WireError} VALUE_OUT_OF_RANGE for another type
+ */
+function tsigRecordCopy(tsigRecord, wants) {
+	const rec = snapshotRecord(cloneInput(tsigRecord, "TSIG record"), "TSIG record");
+	if (rec.type !== TYPE.TSIG) fail(WireErrorCode.VALUE_OUT_OF_RANGE, `${wants}, got type ${describe(rec.type)}`);
+	return rec;
+}
+
+/**
  * A caller's TSIG record, copied once, with its type, class and TTL checked. For {@link appendTsig} and tsig.variables.
  *
  * @param {object} tsigRecord
@@ -469,8 +483,7 @@ function tsigEnvelopeFault(cls, ttl) {
  * @throws {WireError} VALUE_OUT_OF_RANGE for another type, class or TTL
  */
 export function checkedTsigRecord(tsigRecord, wants) {
-	const rec = snapshotRecord(cloneInput(tsigRecord, "TSIG record"), "TSIG record");
-	if (rec.type !== TYPE.TSIG) fail(WireErrorCode.VALUE_OUT_OF_RANGE, `${wants}, got type ${describe(rec.type)}`);
+	const rec = tsigRecordCopy(tsigRecord, wants);
 	const fault = tsigEnvelopeFault(rec.class, rec.ttl);
 	if (fault === "class") fail(WireErrorCode.VALUE_OUT_OF_RANGE, `a TSIG record has class ANY (RFC 8945 4.1.1), got ${describe(rec.class)}`);
 	if (fault === "ttl") fail(WireErrorCode.VALUE_OUT_OF_RANGE, `a TSIG record has TTL 0 (RFC 8945 4.1.1), got ${describe(rec.ttl)}`);
@@ -523,8 +536,7 @@ export function splitTsig(data) {
  * @throws {WireError} VALUE_OUT_OF_RANGE for anything that is not a TSIG record; whatever encoding the record raises
  */
 export function tsigRecordSize(tsigRecord) {
-	const rec = snapshotRecord(cloneInput(tsigRecord, "TSIG record"), "TSIG record");
-	if (rec.type !== TYPE.TSIG) fail(WireErrorCode.VALUE_OUT_OF_RANGE, `tsigRecordSize measures a TSIG record, got type ${describe(rec.type)}`);
+	const rec = tsigRecordCopy(tsigRecord, "tsigRecordSize measures a TSIG record");
 	const w = new Writer({ max: MAX_MESSAGE, compress: false });
 	writeRecord(w, rec);
 	return w.length;
