@@ -448,15 +448,15 @@ export function appendTsig(capped, tsigRecord) {
 }
 
 /**
- * RFC 8945 4.2: "CLASS: This MUST be ANY." and "TTL: This MUST be 0." The one place that decides it.
+ * RFC 8945 4.2: "CLASS: This MUST be ANY." and "TTL: This MUST be 0." The one place that decides it and says so.
  *
- * @param {number} cls
- * @param {number} ttl
- * @returns {undefined | "class" | "ttl"} which of the two is wrong, or nothing
+ * @param {unknown} cls
+ * @param {unknown} ttl
+ * @returns {undefined | string} the text of the refusal, or nothing
  */
 function tsigEnvelopeFault(cls, ttl) {
-	if (cls !== CLASS.ANY) return "class";
-	if (ttl !== 0) return "ttl";
+	if (cls !== CLASS.ANY) return `a TSIG record has class ANY (RFC 8945 4.2), got ${describe(cls)}`;
+	if (ttl !== 0) return `a TSIG record has TTL 0 (RFC 8945 4.2), got ${describe(ttl)}`;
 	return undefined;
 }
 
@@ -485,8 +485,7 @@ function tsigRecordCopy(tsigRecord, wants) {
 export function checkedTsigRecord(tsigRecord, wants) {
 	const rec = tsigRecordCopy(tsigRecord, wants);
 	const fault = tsigEnvelopeFault(rec.class, rec.ttl);
-	if (fault === "class") fail(WireErrorCode.VALUE_OUT_OF_RANGE, `a TSIG record has class ANY (RFC 8945 4.1.1), got ${describe(rec.class)}`);
-	if (fault === "ttl") fail(WireErrorCode.VALUE_OUT_OF_RANGE, `a TSIG record has TTL 0 (RFC 8945 4.1.1), got ${describe(rec.ttl)}`);
+	if (fault !== undefined) fail(WireErrorCode.VALUE_OUT_OF_RANGE, fault);
 	return rec;
 }
 
@@ -497,6 +496,10 @@ export function checkedTsigRecord(tsigRecord, wants) {
  *
  * Nothing is encoded again, so the sender's own name compression stays as it was. No MAC is computed or checked. The
  * original ID takes the place of the arrived one, so a signature says nothing about the ID a message arrived with.
+ *
+ * What a caller believes because of the MAC, it decodes from `unsigned`, not from `data`. A pointer in an earlier record
+ * may lead to a label that runs on into the TSIG (or start in the header's ID), so a name in the arrived message can hold
+ * octets no MAC covers. Decoding `unsigned` can't: there the name ends TRUNCATED, or reads the signed ID.
  *
  * The message is decoded under the decoder's defaults: one question at most, nothing after the last section.
  *
@@ -513,8 +516,7 @@ export function splitTsig(data) {
 	const record = message.additionals[message.additionals.length - 1];
 	// judged on the field as it arrived: the decoded record shows a TTL with the top bit set as 0
 	const fault = tsigEnvelopeFault(record.class, tsig.ttl);
-	if (fault === "class") fail(WireErrorCode.BAD_RDATA, `a TSIG record has class ANY (RFC 8945 4.2), got ${record.class}`, tsig.at);
-	if (fault === "ttl") fail(WireErrorCode.BAD_RDATA, `a TSIG record has TTL 0 (RFC 8945 4.2), got ${tsig.ttl}`, tsig.at);
+	if (fault !== undefined) fail(WireErrorCode.BAD_RDATA, fault, tsig.at);
 	const unsigned = bytes.slice(0, tsig.at);
 	const arcount = ((unsigned[10] << 8) | unsigned[11]) - 1;
 	unsigned[10] = arcount >>> 8;

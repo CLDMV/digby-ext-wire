@@ -22,6 +22,8 @@ A message the decoder refuses is refused with the decoder's error: a TSIG that i
 
 A signature doesn't cover the ID a message arrived with, because `unsigned` holds the original ID instead. A caller that waits for a reply compares the arrived ID with the question's itself.
 
+Once the MAC fits, read the message from `unsigned`, not from the octets that arrived: `self.wire.decode(found.unsigned)`. A pointer in an earlier record may lead to a label that runs on into the TSIG, so a name in the arrived message can hold octets that no MAC covers. In `unsigned` such a name is refused as `TRUNCATED`.
+
 ## tsig.variables
 
 ```js
