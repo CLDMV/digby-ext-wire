@@ -15,8 +15,8 @@
 
 /**
  * @fileoverview IP addresses as octets: reading one from text and writing it, the IPv4 address an IPv6 one carries,
- * ranges, the most specific of several ranges, and which addresses are private (CLDMV/digby#16, CLDMV/digby#122). An address is 4 or 16 octets. Nothing here changes what it
- * is given.
+ * ranges, the most specific of several ranges, and which addresses are private (CLDMV/digby#16, CLDMV/digby#122). An
+ * address is 4 or 16 octets. Nothing here changes what it is given.
  */
 
 import { intrinsicView } from "./buffer.mjs";
@@ -193,7 +193,8 @@ export function addressText(octets) {
 
 /**
  * A table over ranges that finds the most specific one holding an address. The entries are read once, here; `exact` is
- * not looked at. Of two entries with the same range, the first counts.
+ * not looked at. Of two entries with the same range, the first counts. `find` reads the address as given: the IPv4
+ * address inside a mapped one is not looked for ({@link innerAddress} gives it).
  * @param {Array<{ range: { octets: Uint8Array, length: number } }>} entries
  * @returns {{ find: (octets: Uint8Array) => object|null }} `find` gives the entry itself whose range holds the address
  *   and is the longest, or null

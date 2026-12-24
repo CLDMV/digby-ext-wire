@@ -301,6 +301,11 @@ describe("address.table", () => {
 		const want = addresses.map(([what]) => [what, "VALUE_OUT_OF_RANGE"]);
 		expect(addresses.map(([what, value]) => [what, refusal(() => table.find(value))])).toEqual(want);
 		expect(addresses.map(([what, value]) => [what, refusal(() => wire.address.text(value))])).toEqual(want);
+
+		// shared memory keeps the codec's own code for it, as in address.holds
+		const shared = new Uint8Array(new SharedArrayBuffer(4));
+		expect(refusal(() => table.find(shared))).toBe("NOT_CLONEABLE");
+		expect(refusal(() => wire.address.text(shared))).toBe("NOT_CLONEABLE");
 	});
 });
 

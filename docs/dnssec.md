@@ -87,6 +87,6 @@ One answer each for the extensions that ask about names and addresses.
 | `address.text(octets)` | The address written as A and AAAA rdata are; 16 octets stay IPv6, also a mapped one. |
 | `address.table(entries)` | A table over `{ range }` entries; its `find(octets)` gives the entry with the longest range that holds the address, or `null`. |
 
-When two entries of a table have the same range, the first one in the list is the one found.
+When two entries of a table have the same range, the first one in the list is the one found. A table never looks inside an address: `::ffff:10.0.10.5` is found in no IPv4 range, so a caller that wants it there asks `address.inner` first. (`address.range` does turn a mapped range of /96 or longer into the IPv4 one.)
 
 The nine private ranges stand in the codec because zones, views and the resolver all have to give the same answer, and each of them already calls the codec. A list kept in each of them would drift apart.
