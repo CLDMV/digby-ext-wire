@@ -103,6 +103,10 @@ export default {
 		// tsig
 		"tsig.append",
 		"tsig.size",
+		"tsig.split",
+		"tsig.variables",
+		// serials
+		"serial.compare",
 		// constants, limits, errors — the data leaves are zero-arg functions
 		"constants.type",
 		"constants.class",

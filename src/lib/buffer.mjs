@@ -122,13 +122,14 @@ export function isSharedBuffer(b) {
 /**
  * Every option key any public entry reads (CLDMV/digby#39, round 9): decodeMessage's (`allowTrailing`, `maxQuestions`,
  * `maxNameOctets`), encodeMessage's (`maxSize`, `compress`), encodeCapped's (`limit`, `reserveTsig`, `truncate`),
- * parseRecord's (`origin`, `ttl`, `class`), the transport entries' (`cap`, `transport`, `query`) and the query's own
+ * parseRecord's (`origin`, `ttl`, `class`), the transport entries' (`cap`, `transport`, `query`), tsigVariables'
+ * (`timers`) and the query's own
  * fields (`edns`, `udpSize`). A key from this set that an options object — or a nested option object, or the query —
  * carries only on its prototype is refused, however it got there: enumerable (the copy would silently drop it) or
  * non-enumerable, a class getter among them, which the enumerable check cannot see.
  */
 const OPTION_KEYS = Object.freeze([
-	"allowTrailing", "cap", "class", "compress", "edns", "limit", "maxNameOctets", "maxQuestions", "maxSize", "origin", "query", "reserveTsig", "transport", "truncate", "ttl", "udpSize"
+	"allowTrailing", "cap", "class", "compress", "edns", "limit", "maxNameOctets", "maxQuestions", "maxSize", "origin", "query", "reserveTsig", "timers", "transport", "truncate", "ttl", "udpSize"
 ]);
 
 /**

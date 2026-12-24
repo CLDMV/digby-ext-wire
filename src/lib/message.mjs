@@ -102,7 +102,18 @@ export function decodeMessage(input, options) {
 	// the options are guarded like every other argument (CLDMV/digby#39): null and undefined mean "no options", and the
 	// copy is read exactly once
 	const o = cloneOptions(options, "the decode options");
-	const bytes = asBytes(input);
+	return readMessage(asBytes(input), o).message;
+}
+
+/**
+ * The one walk over a message, for {@link decodeMessage} and {@link splitTsig}.
+ *
+ * @param {Uint8Array} bytes
+ * @param {object} o - the decode options, already copied
+ * @returns {{ message: object, tsig: undefined | { at: number, ttl: number } }} `tsig` says where the TSIG record begins
+ *   and what its TTL field holds on the wire; it is left out when the message has none
+ */
+function readMessage(bytes, o) {
 	if (bytes.length > MAX_MESSAGE) fail(WireErrorCode.INPUT_TOO_LARGE, `a message is at most ${MAX_MESSAGE} octets, got ${bytes.length}`);
 	const maxQuestions = o.maxQuestions ?? 1;
 	checkInt(maxQuestions, 0xffff, "maxQuestions");
@@ -132,6 +143,7 @@ export function decodeMessage(input, options) {
 
 	const message = { id, flags, rcode: rcodeLow, questions, answers: [], authorities: [], additionals: [], edns: null };
 	let extendedRcode = 0;
+	let tsig;
 	for (let s = 0; s < 3; s++) {
 		const list = message[SECTIONS[s]];
 		for (let i = 0; i < counts[s]; i++) {
@@ -145,20 +157,24 @@ export function decodeMessage(input, options) {
 				message.edns = rest;
 				continue;
 			}
-			if (rec.type === TYPE.TSIG && (s !== 2 || i !== counts[2] - 1))
-				fail(WireErrorCode.TSIG_MISPLACED, "TSIG must be the last record of the additional section", at);
+			if (rec.type === TYPE.TSIG) {
+				if (s !== 2 || i !== counts[2] - 1) fail(WireErrorCode.TSIG_MISPLACED, "TSIG must be the last record of the additional section", at);
+				tsig = { at, ttl: r.wireTtl };
+			}
 			list.push(rec);
 		}
 	}
 	if (r.pos !== bytes.length && !(o.allowTrailing ?? false)) fail(WireErrorCode.TRAILING_DATA, `${bytes.length - r.pos} octet(s) after the last section`, r.pos);
 	message.rcode = (extendedRcode << 4) | rcodeLow;
-	return message;
+	return { message, tsig };
 }
 
 /**
  * Read one resource record. The envelope's class and TTL are decoded as they arrive, with no record-level rules applied: what
  * a record's class and TTL must be is the verifier layer's job, not the codec's — a TSIG record's class ANY and TTL 0
- * (RFC 8945 4.1.1) are judged there, so decode stays lenient and a verifier sees exactly what arrived (CLDMV/digby#39).
+ * (RFC 8945 4.2) are judged there, so decode stays lenient and a verifier sees what arrived (CLDMV/digby#39). The one
+ * exception: a TTL with the top bit set comes back as 0 (RFC 2181 8). The field as it stands on the wire is left in
+ * `r.wireTtl`, and {@link splitTsig} judges a TSIG by that.
  * @param {Reader} r
  */
 function readRecord(r) {
@@ -169,6 +185,7 @@ function readRecord(r) {
 	if (type === 0 || type === RESERVED_TYPE) fail(WireErrorCode.BAD_RDATA, `record type ${type} is reserved`, r.pos - 2);
 	const cls = r.u16();
 	const ttl = r.u32();
+	r.wireTtl = ttl;
 	const rdlength = r.u16();
 	if (type === TYPE.OPT) {
 		const options = r.limit(rdlength, () => readOptions(r));
@@ -399,11 +416,7 @@ export function appendTsig(capped, tsigRecord) {
 	const given = cloneInput(givenBytes, "the unsigned bytes");
 	if (!(given instanceof Uint8Array) || given.length !== bytes.length) fail(WireErrorCode.VALUE_OUT_OF_RANGE, "the unsigned bytes were changed after encodeCapped returned");
 	for (let i = 0; i < bytes.length; i++) if (given[i] !== bytes[i]) fail(WireErrorCode.VALUE_OUT_OF_RANGE, "the unsigned bytes were changed after encodeCapped returned");
-	const rec = snapshotRecord(cloneInput(tsigRecord, "TSIG record"), "TSIG record");
-	if (rec.type !== TYPE.TSIG) fail(WireErrorCode.VALUE_OUT_OF_RANGE, `appendTsig appends a TSIG record, got type ${describe(rec.type)}`);
-	// a TSIG record carries class ANY and TTL 0 on the wire (RFC 8945 4.1.1) (CLDMV/digby#39)
-	if (rec.class !== CLASS.ANY) fail(WireErrorCode.VALUE_OUT_OF_RANGE, `a TSIG record has class ANY (RFC 8945 4.1.1), got ${describe(rec.class)}`);
-	if (rec.ttl !== 0) fail(WireErrorCode.VALUE_OUT_OF_RANGE, `a TSIG record has TTL 0 (RFC 8945 4.1.1), got ${describe(rec.ttl)}`);
+	const rec = checkedTsigRecord(tsigRecord, "appendTsig appends a TSIG record");
 	const id = (bytes[0] << 8) | bytes[1];
 	const originalId = rec.data?.originalId;
 	if (!Number.isInteger(originalId) || originalId !== id) {
@@ -432,6 +445,71 @@ export function appendTsig(capped, tsigRecord) {
 	// cannot carry two TSIG records (CLDMV/digby#39)
 	reservedEncodes.delete(capped);
 	return out;
+}
+
+/**
+ * RFC 8945 4.2: "CLASS: This MUST be ANY." and "TTL: This MUST be 0." The one place that decides it.
+ *
+ * @param {number} cls
+ * @param {number} ttl
+ * @returns {undefined | "class" | "ttl"} which of the two is wrong, or nothing
+ */
+function tsigEnvelopeFault(cls, ttl) {
+	if (cls !== CLASS.ANY) return "class";
+	if (ttl !== 0) return "ttl";
+	return undefined;
+}
+
+/**
+ * A caller's TSIG record, copied once, with its type, class and TTL checked. For {@link appendTsig} and tsig.variables.
+ *
+ * @param {object} tsigRecord
+ * @param {string} wants - the start of the refusal for another type
+ * @returns {object} the copy
+ * @throws {WireError} VALUE_OUT_OF_RANGE for another type, class or TTL
+ */
+export function checkedTsigRecord(tsigRecord, wants) {
+	const rec = snapshotRecord(cloneInput(tsigRecord, "TSIG record"), "TSIG record");
+	if (rec.type !== TYPE.TSIG) fail(WireErrorCode.VALUE_OUT_OF_RANGE, `${wants}, got type ${describe(rec.type)}`);
+	const fault = tsigEnvelopeFault(rec.class, rec.ttl);
+	if (fault === "class") fail(WireErrorCode.VALUE_OUT_OF_RANGE, `a TSIG record has class ANY (RFC 8945 4.1.1), got ${describe(rec.class)}`);
+	if (fault === "ttl") fail(WireErrorCode.VALUE_OUT_OF_RANGE, `a TSIG record has TTL 0 (RFC 8945 4.1.1), got ${describe(rec.ttl)}`);
+	return rec;
+}
+
+/**
+ * Cut the TSIG off a message as it arrived, giving what its MAC was made over. RFC 8945 4.3.2: "When verifying an
+ * incoming message, the TSIG is checked against the message after the TSIG RR has been removed, the ARCOUNT
+ * decremented, and the message ID replaced by the original message ID from the TSIG if those IDs differ."
+ *
+ * Nothing is encoded again, so the sender's own name compression stays as it was. No MAC is computed or checked. The
+ * original ID takes the place of the arrived one, so a signature says nothing about the ID a message arrived with.
+ *
+ * The message is decoded under the decoder's defaults: one question at most, nothing after the last section.
+ *
+ * @param {Uint8Array|ArrayBuffer|ArrayBufferView} data
+ * @returns {null | { record: object, unsigned: Uint8Array }} null when the message has no TSIG; `record` as
+ *   {@link decodeMessage} gives it, `unsigned` a copy
+ * @throws {WireError} whatever the decoder refuses the message with; BAD_RDATA for a TSIG of another class or TTL
+ */
+export function splitTsig(data) {
+	const bytes = asBytes(data);
+	const { message, tsig } = readMessage(bytes, Object.create(null));
+	if (tsig === undefined) return null;
+	// the decoder lets a TSIG stand only last in the additional section
+	const record = message.additionals[message.additionals.length - 1];
+	// judged on the field as it arrived: the decoded record shows a TTL with the top bit set as 0
+	const fault = tsigEnvelopeFault(record.class, tsig.ttl);
+	if (fault === "class") fail(WireErrorCode.BAD_RDATA, `a TSIG record has class ANY (RFC 8945 4.2), got ${record.class}`, tsig.at);
+	if (fault === "ttl") fail(WireErrorCode.BAD_RDATA, `a TSIG record has TTL 0 (RFC 8945 4.2), got ${tsig.ttl}`, tsig.at);
+	const unsigned = bytes.slice(0, tsig.at);
+	const arcount = ((unsigned[10] << 8) | unsigned[11]) - 1;
+	unsigned[10] = arcount >>> 8;
+	unsigned[11] = arcount & 0xff;
+	const { originalId } = record.data;
+	unsigned[0] = originalId >>> 8;
+	unsigned[1] = originalId & 0xff;
+	return { record, unsigned };
 }
 
 /**
