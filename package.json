@@ -60,8 +60,6 @@
 		"ci:coverage": "npm run coverage",
 		"build": "node scripts/build.mjs",
 		"build:ci": "npm run build",
-		"generate": "rummage generate",
-		"generate:check": "rummage check",
 		"fix:headers": "fix-headers --config .configs/fix-headers.json"
 	},
 	"peerDependencies": {
