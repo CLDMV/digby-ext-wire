@@ -16,7 +16,8 @@
 /**
  * @fileoverview The rdata registry: type number → codec, and the four entry points every caller uses (decode, encode, parse,
  * format). A type with no typed codec goes through the RFC 3597 generic form: `{ data: Uint8Array }` on the wire side and
- * `\# <length> <hex>` in presentation. A typed type also accepts the generic presentation form (RFC 3597 5), whose octets are
+ * `\# <length> <hex>` in presentation; OPT and DNAME are typed on the wire and have that generic text only.
+ * A typed type also accepts the generic presentation form (RFC 3597 5), whose octets are
  * then decoded with the typed codec, so a malformed generic rdata is refused the same way as malformed wire.
  */
 
@@ -221,10 +222,10 @@ export function parseRdataTokens(type, t, origin, cls) {
 }
 
 /**
- * Whether a type's presentation form is the RFC 3597 generic `\# <length> <hex>`: the types with no typed codec, and OPT —
- * typed on the wire, generic in text (its codec has no presentation form of its own). presentation.mjs uses it to refuse the
+ * Whether a type's presentation form is the RFC 3597 generic `\# <length> <hex>`: the types with no typed codec, and OPT
+ * and DNAME — typed on the wire, generic in text (their codecs have no presentation form of their own).
+ * presentation.mjs uses it to refuse the
  * zero-length generic form under class ANY or NONE, where it would read back as the RFC 2136 update form (CLDMV/digby#37).
- * DNAME is typed on the wire and generic in text in the same way.
  * @param {number} type
  * @returns {boolean}
  */
@@ -264,7 +265,7 @@ export function formatRdata(type, data) {
 	const snap = cloneInput(data, `${typeToString(type)} rdata`);
 	const codec = CODECS.get(type);
 	if (codec?.format) return codec.format(decodeRdataBytes(type, encodeRdataCopy(type, snap)));
-	// typed on the wire but generic in text (OPT), and types with no codec: encode, then print the octets
+	// typed on the wire but generic in text (OPT, DNAME), and types with no codec: encode, then print the octets
 	return formatGeneric(encodeRdataCopy(type, snap));
 }
 
