@@ -22,7 +22,7 @@
  *
  * RFC 4034 also lists HINFO and NSEC. RFC 6840 5.1: "DNS names in the RDATA section of NSEC resource records are not
  * converted to lowercase. DNS names in the RDATA section of RRSIG resource records are converted to lowercase" and
- * "since HINFO records contain no domain names, they are not subject to case conversion".
+ * "Since HINFO records contain no domain names, they are not subject to case conversion".
  *
  * Every type not listed keeps its octets (RFC 3597 7: for "all other RR types ... no downcasing of embedded domain names
  * takes place"), SVCB, HTTPS and TSIG and unknown types among them.

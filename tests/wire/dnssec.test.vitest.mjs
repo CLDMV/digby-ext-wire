@@ -27,6 +27,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { composeTestHost } from "@cldmv/rummage/testing";
 import { self } from "@cldmv/rummage/runtime";
 import manifest from "../../rummage.manifest.mjs";
+import { TYPED } from "../../src/lib/rdata/index.mjs";
 import { genName, genRdata, prng } from "../helpers/wire-gen.mjs";
 
 const req = createRequire(import.meta.url);
@@ -280,8 +281,7 @@ describe("rdata.canonical (RFC 4034 6.2, RFC 6840 5.1)", () => {
 
 	it("covers every type the codec has a typed codec for", () => {
 		const covered = new Set([...LOWERED, ...KEPT].map((row) => row[1]));
-		const typed = [1, 2, 5, 6, 12, 15, 16, 28, 33, 35, 41, 43, 44, 46, 47, 48, 50, 51, 52, 59, 60, 64, 65, 250, 257];
-		expect(typed.filter((t) => !covered.has(t))).toEqual([]);
+		expect(TYPED.filter((t) => !covered.has(t))).toEqual([]);
 	});
 
 	it("covers every type on the list of RFC 3597 7 (NSEC out, HINFO holding no name)", () => {
