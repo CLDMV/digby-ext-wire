@@ -157,7 +157,7 @@ describe("address.holds", () => {
 describe("what is no address", () => {
 	/** A Uint8Array of `size` octets that says it has `length`. */
 	const sized = (size, length) => Object.defineProperty(new Uint8Array(size), "length", { value: length });
-	const NONE = () => [new Uint8Array(0), new Uint8Array(3), new Uint8Array(5), new Uint8Array(17), [10, 0, 0, 1], "10.0.0.1", null, new DataView(new ArrayBuffer(4)), new Uint16Array(4), sized(5, 4), sized(4, 16)];
+	const NONE = () => [new Uint8Array(0), new Uint8Array(3), new Uint8Array(5), new Uint8Array(17), [10, 0, 0, 1], "10.0.0.1", null, new DataView(new ArrayBuffer(4)), new Uint16Array(4), sized(5, 4)];
 
 	it.each([
 		["holds", (value) => wire.address.holds({ octets: of("10.0.0.0"), length: 8 }, value)],
@@ -166,6 +166,42 @@ describe("what is no address", () => {
 		["private", (value) => wire.address.private(value)]
 	])("%s refuses it", (_leaf, call) => {
 		expect(NONE().map((value) => outcome(() => call(value)))).toEqual(NONE().map(() => "VALUE_OUT_OF_RANGE"));
+	});
+
+	it("an own length, fixed or changing, changes no answer", () => {
+		const range = wire.address.range("10.0.0.0/8");
+		for (const right of [0, 1]) {
+			/** The octets of `text` with a `length` that is right the first `right` times it is read, and `then` afterwards. */
+			const lying = (text, then) => {
+				const octets = of(text);
+				const { length } = octets;
+				let reads = 0;
+				return Object.defineProperty(octets, "length", { get: () => (reads++ < right ? length : then) });
+			};
+			expect(outcome(() => wire.address.private(lying("10.0.10.5", 16)))).toBe(true);
+			expect(outcome(() => wire.address.standard(lying("10.0.10.5", 16)))).toBe(true);
+			expect(outcome(() => wire.address.holds(range, lying("10.0.10.5", 16)))).toBe(true);
+			// the first four octets of a00:a05:: are 10.0.10.5
+			expect(outcome(() => wire.address.holds(range, lying("a00:a05::", 4)))).toBe(false);
+		}
+	});
+
+	it("a range is read once, and one that throws is refused", () => {
+		let reads = 0;
+		const widening = {
+			octets: of("10.0.10.0"),
+			get length() {
+				return reads++ === 0 ? 24 : 0;
+			}
+		};
+		expect(outcome(() => wire.address.holds(widening, of("203.0.113.9")))).toBe(false);
+		const throwing = {
+			get octets() {
+				throw new Error("not a range");
+			},
+			length: 8
+		};
+		expect(outcome(() => wire.address.holds(throwing, of("10.0.10.5")))).toBe("VALUE_OUT_OF_RANGE");
 	});
 
 	it("the leaves leave the octets as they were", () => {

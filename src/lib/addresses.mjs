@@ -60,13 +60,28 @@ function covers(range, octets) {
 	return true;
 }
 
-/** The octets, when they are an address. */
+/** The octets, when they are an address: a plain view of them, so nothing set on the array is read after this. */
 function address(octets) {
 	bytes(octets, "an address");
 	// the size the array really has: an own `length` property must not stand in for it (CLDMV/digby#39)
-	const size = intrinsicView(octets).byteLength;
-	if ((size !== 4 && size !== 16) || octets.length !== size) fail(WireErrorCode.VALUE_OUT_OF_RANGE, "an address is 4 or 16 octets");
-	return octets;
+	const { buffer, byteOffset, byteLength: size } = intrinsicView(octets);
+	if (size !== 4 && size !== 16) fail(WireErrorCode.VALUE_OUT_OF_RANGE, "an address is 4 or 16 octets");
+	return new Uint8Array(buffer, byteOffset, size);
+}
+
+/** A range's octets and length, each read once, when they are a range. */
+function rangeOf(range) {
+	let given;
+	let length;
+	try {
+		({ octets: given, length } = range);
+	} catch {
+		// null, undefined, or a getter that throws
+		fail(WireErrorCode.VALUE_OUT_OF_RANGE, "a range is { octets, length }");
+	}
+	const octets = address(given);
+	if (!Number.isInteger(length) || length < 0 || length > octets.length * 8) fail(WireErrorCode.VALUE_OUT_OF_RANGE, "a range's length does not fit its address");
+	return { octets, length };
 }
 
 /**
@@ -91,7 +106,7 @@ export function addressOctets(text) {
  * @returns {{ form: "mapped"|"translated"|"tunnelled", octets: Uint8Array }|null}
  */
 export function innerAddress(octets) {
-	address(octets);
+	octets = address(octets);
 	for (const [form, range, at] of CARRIERS) {
 		if (covers(range, octets)) return { form, octets: Uint8Array.of(octets[at], octets[at + 1], octets[at + 2], octets[at + 3]) };
 	}
@@ -131,10 +146,7 @@ export function addressRange(text) {
  * @returns {boolean}
  */
 export function rangeHolds(range, octets) {
-	if (range === null || typeof range !== "object") fail(WireErrorCode.VALUE_OUT_OF_RANGE, "a range is { octets, length }");
-	const size = address(range.octets).length;
-	if (!Number.isInteger(range.length) || range.length < 0 || range.length > size * 8) fail(WireErrorCode.VALUE_OUT_OF_RANGE, "a range's length does not fit its address");
-	return covers(range, address(octets));
+	return covers(rangeOf(range), address(octets));
 }
 
 /**
@@ -143,7 +155,7 @@ export function rangeHolds(range, octets) {
  * @returns {boolean}
  */
 export function standardAddress(octets) {
-	address(octets);
+	octets = address(octets);
 	for (const range of STANDARD) if (covers(range, octets)) return true;
 	return false;
 }
@@ -155,6 +167,7 @@ export function standardAddress(octets) {
  * @returns {boolean}
  */
 export function privateAddress(octets) {
+	octets = address(octets);
 	if (standardAddress(octets) || covers(LOCAL_TRANSLATION, octets)) return true;
 	const carried = innerAddress(octets);
 	return carried !== null && standardAddress(carried.octets);
