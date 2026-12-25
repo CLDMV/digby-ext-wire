@@ -44,6 +44,7 @@ const CASES = [
 	["NS", "ns1.example.", "ns1.example.", { target: "ns1.example." }, `03 6e 73 31 ${EXAMPLE}`],
 	["CNAME", "@", "example.", { target: "example." }, EXAMPLE],
 	["PTR", "host", "host.example.", { target: "host.example." }, `04 68 6f 73 74 ${EXAMPLE}`],
+	["DNAME", "\\# 9 07 6578616d706c65 00", "\\# 9 076578616D706C6500", { target: "example." }, EXAMPLE],
 	["MX", "10 mail", "10 mail.example.", { preference: 10, exchange: "mail.example." }, `00 0a 04 6d 61 69 6c ${EXAMPLE}`],
 	[
 		"SOA",

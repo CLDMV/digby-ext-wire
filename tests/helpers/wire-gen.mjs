@@ -216,6 +216,7 @@ export function genRdata(g, type, pool) {
 		case TYPE.NS:
 		case TYPE.CNAME:
 		case TYPE.PTR:
+		case TYPE.DNAME:
 			return { target: name() };
 		case TYPE.MX:
 			return { preference: u16(), exchange: name() };
