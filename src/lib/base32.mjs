@@ -37,7 +37,6 @@ export function encodeBase32(octets) {
  * @returns {Uint8Array}
  */
 export function decodeBase32(text) {
-	// the alphabet is checked on the text as given: upper-casing first would turn U+0131 and U+017F into I and S
-	if (typeof text !== "string" || !/^[0-9A-Va-v]*$/.test(text)) fail(WireErrorCode.BAD_PRESENTATION, "base32hex text holds only 0-9 and A-V, without padding");
+	if (typeof text !== "string") fail(WireErrorCode.BAD_PRESENTATION, "base32hex text must be a string");
 	return fromBase32Hex(text, "base32hex text");
 }
