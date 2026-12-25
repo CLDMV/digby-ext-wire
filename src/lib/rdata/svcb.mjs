@@ -32,7 +32,8 @@ import { escapeBytes, formatIPv4, formatIPv6, fromBase64, parseIPv4, parseIPv6, 
 import { array, bytes, obj, string } from "./common.mjs";
 
 const badParam = (msg, offset) => fail(WireErrorCode.BAD_SVCPARAM, msg, offset);
-const utf8Strict = new TextDecoder("utf-8", { fatal: true });
+// ignoreBOM keeps a leading byte order mark: the octets must come out as they went in (CLDMV/digby#100)
+const utf8Strict = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const utf8 = new TextEncoder();
 
 /**
@@ -83,6 +84,8 @@ function readValue(key, r) {
 			if (len === 0) badParam("ech is not empty", at);
 			return r.rest();
 		case SVC_KEY.dohpath:
+			// the path template must hold a dns variable (RFC 9461 5), so it is never empty (CLDMV/digby#106)
+			if (len === 0) badParam("dohpath is not empty", at);
 			try {
 				return utf8Strict.decode(r.rest());
 			} catch {
@@ -134,6 +137,7 @@ function writeValue(w, key, value) {
 			return;
 		case SVC_KEY.dohpath: {
 			const text = string(value, name);
+			if (text.length === 0) badParam("dohpath is not empty");
 			// a lone surrogate would silently encode as U+FFFD (CLDMV/digby#38)
 			if (!text.isWellFormed()) badParam("dohpath is not well-formed Unicode: a lone surrogate would encode as U+FFFD");
 			w.raw(utf8.encode(text));
