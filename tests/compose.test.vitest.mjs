@@ -60,6 +60,9 @@ import { appendTsig, decodeMessage, encodeCapped, encodeMessage, tsigRecordSize 
 import { parseRecord, formatRecord, parseTtl } from "../src/lib/presentation.mjs";
 import { MAX_LABEL, MAX_NAME, MAX_NAME_OCTETS, canonicalName, formatName, labelCount, nameKey, namesEqual, parseName } from "../src/lib/names.mjs";
 import { decodeRdataBytes, encodeRdataBytes, formatGeneric, formatRdata, parseRdata } from "../src/lib/rdata/index.mjs";
+import { canonicalRdata, compareNames, nameOctets } from "../src/lib/canonical.mjs";
+import { keyTag } from "../src/lib/key.mjs";
+import { decodeBase32, encodeBase32 } from "../src/lib/base32.mjs";
 import { CLASS, EDNS_OPTION, OPCODE, RCODE, SVC_KEY, TYPE, classFromString, classToString, typeFromString, typeToString } from "../src/lib/constants.mjs";
 import { WireError, WireErrorCode } from "../src/lib/errors.mjs";
 import { DEFAULT_UDP_CAP, TCP_MAX, UDP_MIN, encodeForTransport, frameTcp, udpLimit } from "../src/lib/limits.mjs";
@@ -136,8 +139,8 @@ const unpublishedLeavesOf = (paths, pub) => {
 };
 
 // The reference surface, derived once from an eager compose of the real tree — no fixed list anywhere in this suite.
-// The composed surface is 44 leaves: the 42 the manifest publishes, plus the host's own activate and deactivate
-// (never published). The manifest's `public` list has exactly 42 entries (r4-4: the count, pinned by a test below —
+// The composed surface is 50 leaves: the 48 the manifest publishes, plus the host's own activate and deactivate
+// (never published). The manifest's `public` list has exactly 48 entries (r4-4: the count, pinned by a test below —
 // the r3 handback's "45 leaves" was wrong).
 const reference = await slothlet({ base: API_BASE, mode: "eager" });
 const LEAF_PATHS = leafPathsOf(reference.wire);
@@ -220,6 +223,14 @@ const callEveryLeaf = (wire) => {
 	expect(wire.domain.key("a.example.")).toEqual(nameKey("a.example."));
 	expect(wire.domain.equal("A.example.", "a.example.")).toBe(namesEqual("A.example.", "a.example."));
 	expect(wire.domain.count("a.b.c.")).toBe(labelCount("a.b.c."));
+	// DNSSEC
+	const key = { flags: 257, protocol: 3, algorithm: 13, publicKey: new Uint8Array([1, 2, 3]) };
+	expect(wire.rdata.canonical(TYPE.NS, { target: "NS.Example." })).toEqual(canonicalRdata(TYPE.NS, { target: "NS.Example." }));
+	expect(wire.domain.compare("a.example.", "Z.example.")).toBe(compareNames("a.example.", "Z.example."));
+	expect(wire.domain.octets("WWW.example.")).toEqual(nameOctets("WWW.example."));
+	expect(wire.key.tag(key)).toBe(keyTag(key));
+	expect(wire.base32.encode(new Uint8Array([0x66]))).toBe(encodeBase32(new Uint8Array([0x66])));
+	expect(wire.base32.decode("CO")).toEqual(decodeBase32("CO"));
 	// mnemonics
 	expect(wire.type.mnemonic(TYPE.A)).toBe(typeToString(TYPE.A));
 	expect(wire.type.parse("A")).toBe(typeFromString("A"));
@@ -305,7 +316,7 @@ describe("the lazy compose answers without any namespace awaited first (CLDMV/di
 		// a lazy node answers its own placeholder until its module loads: awaiting each namespace materializes it
 		// (the docs' "any other member access, a call, or await self.owner loads it") — and a materialized parent
 		// leaves ITS child namespaces lazy, so the nested ones are awaited too
-		for (const ns of ["framer", "record", "ttl", "rdata", "domain", "type", "class", "tsig", "transport", "transport.udp", "tcp", "constants", "constants.edns", "constants.svc", "limits", "errors", "messages", "messages.encode"]) await at(wire, ns);
+		for (const ns of ["framer", "record", "ttl", "rdata", "domain", "type", "class", "tsig", "transport", "transport.udp", "tcp", "constants", "constants.edns", "constants.svc", "limits", "errors", "messages", "messages.encode", "key", "base32"]) await at(wire, ns);
 		checkSurface(wire);
 		callEveryLeaf(wire);
 	});
@@ -341,12 +352,12 @@ describe("the leaf-publication check is not vacuous (CLDMV/digby#42 r4-1, red on
 		expect(offenders, "the dropped prefix-leaf must be flagged, and nothing else").toEqual(["limits.domain"]);
 	});
 
-	it("the composed surface counts 44 leaves — 42 published plus activate and deactivate (r4-4)", () => {
-		// the count, pinned: 44 composed leaves, of which the 42 the manifest publishes are eligible for peers and
+	it("the composed surface counts 50 leaves — 48 published plus activate and deactivate (r4-4)", () => {
+		// the count, pinned: 50 composed leaves, of which the 48 the manifest publishes are eligible for peers and
 		// the host's own activate/deactivate are not (r4-4 — the r3 statements said 45)
-		expect(LEAF_PATHS.length, "the composed leaf count").toBe(44);
-		expect(LEAF_PATHS.filter((p) => p !== "activate" && p !== "deactivate").length, "the published-eligible leaves").toBe(42);
-		expect(manifest.public.length, "the manifest's public entries").toBe(42);
+		expect(LEAF_PATHS.length, "the composed leaf count").toBe(50);
+		expect(LEAF_PATHS.filter((p) => p !== "activate" && p !== "deactivate").length, "the published-eligible leaves").toBe(48);
+		expect(manifest.public.length, "the manifest's public entries").toBe(48);
 	});
 });
 
