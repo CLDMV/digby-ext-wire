@@ -174,6 +174,14 @@ function mnemonicText(text, what, code = WireErrorCode.UNKNOWN_MNEMONIC) {
 }
 
 /**
+ * A mnemonic in upper case for its lookup, ASCII text only: some characters outside ASCII upper-case into plain letters
+ * (U+0131 to I, U+017F to S), so other text is left as given and matches no mnemonic (CLDMV/digby#105).
+ * @param {string} text
+ * @returns {string}
+ */
+const upperMnemonic = (text) => (/[\u0080-\uffff]/.test(text) ? text : text.toUpperCase());
+
+/**
  * The presentation mnemonic of a type: its name when known, otherwise RFC 3597 `TYPEnnn`.
  * @param {number} type
  * @returns {string}
@@ -190,7 +198,7 @@ export function typeToString(type) {
  * @throws {import("./errors.mjs").WireError} UNKNOWN_MNEMONIC
  */
 export function typeFromString(text) {
-	const upper = mnemonicText(text, "a type mnemonic").toUpperCase();
+	const upper = upperMnemonic(mnemonicText(text, "a type mnemonic"));
 	if (Object.hasOwn(TYPE, upper)) return TYPE[upper];
 	return generic(upper, "TYPE", upper);
 }
@@ -212,7 +220,7 @@ export function classToString(cls) {
  * @throws {import("./errors.mjs").WireError} UNKNOWN_MNEMONIC
  */
 export function classFromString(text) {
-	const upper = mnemonicText(text, "a class mnemonic").toUpperCase();
+	const upper = upperMnemonic(mnemonicText(text, "a class mnemonic"));
 	if (Object.hasOwn(CLASS, upper)) return CLASS[upper];
 	return generic(upper, "CLASS", upper);
 }
@@ -223,7 +231,7 @@ export function classFromString(text) {
  * @returns {boolean}
  */
 export function isClassToken(text) {
-	const upper = mnemonicText(text, "a class token").toUpperCase();
+	const upper = upperMnemonic(mnemonicText(text, "a class token"));
 	return Object.hasOwn(CLASS, upper) || /^CLASS\d{1,5}$/.test(upper);
 }
 
