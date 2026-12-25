@@ -219,7 +219,7 @@ const LOWERED = [
 	["MB", 7, { data: LETTERS_UP }, LETTERS_LOW],
 	["MG", 8, { data: LETTERS_UP }, LETTERS_LOW],
 	["MR", 9, { data: LETTERS_UP }, LETTERS_LOW],
-	["DNAME, still raw octets in this codec", 39, { data: LETTERS_UP }, LETTERS_LOW],
+	["DNAME", 39, { target: NAME }, LETTERS_LOW],
 	["SOA", 6, { mname: NAME, rname: OTHER, serial: 0x41424344, refresh: 0x45464748, retry: 1, expire: 2, minimum: 3 }, cat(LETTERS_LOW, OTHER_LOW, raw("41424344 45464748 00000001 00000002 00000003"))],
 	["MX", 15, { preference: 0x4142, exchange: NAME }, cat(raw("4142"), LETTERS_LOW)],
 	["MINFO", 14, { data: cat(LETTERS_UP, OTHER_UP) }, cat(LETTERS_LOW, OTHER_LOW)],
@@ -292,7 +292,7 @@ describe("rdata.canonical (RFC 4034 6.2, RFC 6840 5.1)", () => {
 
 	it("answers a fresh array and leaves the caller's octets", () => {
 		const data = { data: cat(LETTERS_UP) };
-		const got = wire.rdata.canonical(39, data);
+		const got = wire.rdata.canonical(3, data);
 		expect(hex(data.data)).toBe(hex(LETTERS_UP));
 		expect(got).not.toBe(data.data);
 	});
@@ -300,14 +300,14 @@ describe("rdata.canonical (RFC 4034 6.2, RFC 6840 5.1)", () => {
 	it("refuses raw octets that do not hold the names the type says", () => {
 		const long = cat(...Array.from({ length: 4 }, () => cat([63], new Uint8Array(63).fill(0x61))), [0]);
 		for (const [what, type, octets, expected] of [
-			["a compression pointer", 39, raw("c000"), "BAD_RDATA"],
+			["a compression pointer", 3, raw("c000"), "BAD_RDATA"],
 			["a pointer behind a label", 3, raw("0161c000"), "BAD_RDATA"],
-			["an extended label type", 39, raw("4100"), "BAD_LABEL_TYPE"],
-			["no root label", 39, raw("0161"), "TRUNCATED"],
-			["a label past the end", 39, raw("0561"), "TRUNCATED"],
-			["nothing at all", 39, raw(""), "TRUNCATED"],
-			["a name of 257 octets", 39, long, "NAME_TOO_LONG"],
-			["octets after the name", 39, raw("016100ff"), "RDLENGTH_MISMATCH"],
+			["an extended label type", 3, raw("4100"), "BAD_LABEL_TYPE"],
+			["no root label", 3, raw("0161"), "TRUNCATED"],
+			["a label past the end", 3, raw("0561"), "TRUNCATED"],
+			["nothing at all", 3, raw(""), "TRUNCATED"],
+			["a name of 257 octets", 3, long, "NAME_TOO_LONG"],
+			["octets after the name", 3, raw("016100ff"), "RDLENGTH_MISMATCH"],
 			["one name where two belong", 14, LETTERS_UP, "TRUNCATED"],
 			["a number cut short", 36, raw("00"), "TRUNCATED"],
 			["a signature header cut short", 24, raw("0001"), "TRUNCATED"],
@@ -324,7 +324,7 @@ describe("rdata.canonical (RFC 4034 6.2, RFC 6840 5.1)", () => {
 		for (const type of [0, 65535, -1, 1.5, "NS", undefined]) expect(code(() => wire.rdata.canonical(type, { data: LETTERS_UP }))).toBe("VALUE_OUT_OF_RANGE");
 		expect(code(() => wire.rdata.canonical(2, null))).toBe("VALUE_OUT_OF_RANGE");
 		expect(code(() => wire.rdata.canonical(2, { target: "relative" }))).toBe("RELATIVE_NAME");
-		expect(code(() => wire.rdata.canonical(39, { data: "x" }))).toBe("VALUE_OUT_OF_RANGE");
+		expect(code(() => wire.rdata.canonical(3, { data: "x" }))).toBe("VALUE_OUT_OF_RANGE");
 	});
 });
 

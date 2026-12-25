@@ -159,8 +159,8 @@ export function formatRecord(rec) {
 		if (RDATA_REQUIRED.has(snap.type)) fail(WireErrorCode.VALUE_OUT_OF_RANGE, `${typeToString(snap.type)} rdata must be present; the empty-rdata update form does not apply to it`);
 		return head;
 	}
-	// Generic-form rdata: the types with no presentation of their own, and OPT — typed on the wire, generic in text. The
-	// octets are encoded here, so the zero-length refusal below and the printed line describe the same rdata (CLDMV/digby#37).
+	// Generic-form rdata: the types with no presentation of their own, and OPT and DNAME — typed on the wire,
+	// generic in text. The octets are encoded here, so the zero-length refusal below and the printed line describe the same rdata (CLDMV/digby#37).
 	if (isGenericForm(snap.type)) {
 		const octets = encodeRdataBytes(snap.type, snap.data);
 		// under class ANY or NONE, zero-length rdata IS the update form — the wire reader maps rdlength 0 to data: null
