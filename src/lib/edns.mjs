@@ -32,7 +32,8 @@ import { WireErrorCode, fail } from "./errors.mjs";
 import { array, bytes, obj, string } from "./rdata/common.mjs";
 
 const badOption = (msg, offset) => fail(WireErrorCode.BAD_OPTION, msg, offset);
-const utf8Lossy = new TextDecoder("utf-8");
+// ignoreBOM keeps a leading byte order mark, so the text encodes back to the same octets (CLDMV/digby#100)
+const utf8Lossy = new TextDecoder("utf-8", { ignoreBOM: true });
 const utf8 = new TextEncoder();
 
 /**

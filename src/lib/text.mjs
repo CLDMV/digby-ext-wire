@@ -333,8 +333,10 @@ export function toBase32Hex(bytes) {
  * @returns {Uint8Array}
  */
 export function fromBase32Hex(text, what) {
+	// the characters are checked on the text as given: upper-casing first turns U+0131, U+017F, U+00DF and the ligatures
+	// into letters of the alphabet (CLDMV/digby#99)
+	if (!/^[0-9A-Va-v]*$/.test(text) || [1, 3, 6].includes(text.length % 8)) bad(`${what} must be unpadded base32hex`);
 	const upper = text.toUpperCase();
-	if (!/^[0-9A-V]*$/.test(upper) || [1, 3, 6].includes(upper.length % 8)) bad(`${what} must be unpadded base32hex`);
 	const out = [];
 	let acc = 0;
 	let bits = 0;
