@@ -63,6 +63,11 @@ import { decodeRdataBytes, encodeRdataBytes, formatGeneric, formatRdata, parseRd
 import { canonicalRdata, compareNames, nameOctets } from "../src/lib/canonical.mjs";
 import { keyTag } from "../src/lib/key.mjs";
 import { decodeBase32, encodeBase32 } from "../src/lib/base32.mjs";
+import { lastLabels, nameWithin, rebaseName } from "../src/lib/names.mjs";
+import { addressOctets, addressRange, addressTable, addressText, innerAddress, privateAddress, rangeHolds, standardAddress } from "../src/lib/addresses.mjs";
+import { splitTsig } from "../src/lib/message.mjs";
+import { tsigVariables } from "../src/lib/tsig.mjs";
+import { compareSerials } from "../src/lib/serial.mjs";
 import { CLASS, EDNS_OPTION, OPCODE, RCODE, SVC_KEY, TYPE, classFromString, classToString, typeFromString, typeToString } from "../src/lib/constants.mjs";
 import { WireError, WireErrorCode } from "../src/lib/errors.mjs";
 import { DEFAULT_UDP_CAP, TCP_MAX, UDP_MIN, encodeForTransport, frameTcp, udpLimit } from "../src/lib/limits.mjs";
@@ -139,8 +144,8 @@ const unpublishedLeavesOf = (paths, pub) => {
 };
 
 // The reference surface, derived once from an eager compose of the real tree — no fixed list anywhere in this suite.
-// The composed surface is 50 leaves: the 48 the manifest publishes, plus the host's own activate and deactivate
-// (never published). The manifest's `public` list has exactly 48 entries (r4-4: the count, pinned by a test below —
+// The composed surface is 64 leaves: the 62 the manifest publishes, plus the host's own activate and deactivate
+// (never published). The manifest's `public` list has exactly 62 entries (r4-4: the count, pinned by a test below —
 // the r3 handback's "45 leaves" was wrong).
 const reference = await slothlet({ base: API_BASE, mode: "eager" });
 const LEAF_PATHS = leafPathsOf(reference.wire);
@@ -231,6 +236,20 @@ const callEveryLeaf = (wire) => {
 	expect(wire.key.tag(key)).toBe(keyTag(key));
 	expect(wire.base32.encode(new Uint8Array([0x66]))).toBe(encodeBase32(new Uint8Array([0x66])));
 	expect(wire.base32.decode("CO")).toEqual(decodeBase32("CO"));
+	// names and addresses
+	expect(wire.domain.within("a.example.", "example.")).toBe(nameWithin("a.example.", "example."));
+	expect(wire.domain.last("a.example.", 1)).toBe(lastLabels("a.example.", 1));
+	expect(wire.domain.rebase("a.example.", "example.", "example.net.")).toBe(rebaseName("a.example.", "example.", "example.net."));
+	const host4 = addressOctets("10.0.10.5");
+	const lan = addressRange("10.0.0.0/8");
+	expect(wire.address.octets("10.0.10.5")).toEqual(host4);
+	expect(wire.address.inner(host4)).toEqual(innerAddress(host4));
+	expect(wire.address.range("10.0.0.0/8")).toEqual(lan);
+	expect(wire.address.holds(lan, host4)).toBe(rangeHolds(lan, host4));
+	expect(wire.address.standard(host4)).toBe(standardAddress(host4));
+	expect(wire.address.private(host4)).toBe(privateAddress(host4));
+	expect(wire.address.text(host4)).toBe(addressText(host4));
+	expect(wire.address.table([{ range: lan }]).find(host4)).toEqual(addressTable([{ range: lan }]).find(host4));
 	// mnemonics
 	expect(wire.type.mnemonic(TYPE.A)).toBe(typeToString(TYPE.A));
 	expect(wire.type.parse("A")).toBe(typeFromString("A"));
@@ -242,6 +261,10 @@ const callEveryLeaf = (wire) => {
 	const capped = wire.messages.encode.capped(MESSAGE, { limit: 280, reserveTsig: need });
 	const signed = wire.tsig.append(capped, TSIG);
 	expect(signed.length).toBe(capped.bytes.length + need);
+	expect(wire.tsig.split(signed)).toEqual(splitTsig(signed));
+	expect(wire.tsig.variables(TSIG)).toEqual(tsigVariables(TSIG));
+	// serials
+	expect(wire.serial.compare(1, 2)).toBe(compareSerials(1, 2));
 	// transport
 	expect(wire.transport.limit({ edns: { udpSize: 4096 } }, { cap: 4096 })).toBe(udpLimit({ edns: { udpSize: 4096 } }, { cap: 4096 }));
 	expect(wire.transport.encode(MESSAGE, { transport: "udp" }).bytes).toEqual(encodeForTransport(MESSAGE, { transport: "udp" }).bytes);
@@ -316,7 +339,7 @@ describe("the lazy compose answers without any namespace awaited first (CLDMV/di
 		// a lazy node answers its own placeholder until its module loads: awaiting each namespace materializes it
 		// (the docs' "any other member access, a call, or await self.owner loads it") — and a materialized parent
 		// leaves ITS child namespaces lazy, so the nested ones are awaited too
-		for (const ns of ["framer", "record", "ttl", "rdata", "domain", "type", "class", "tsig", "transport", "transport.udp", "tcp", "constants", "constants.edns", "constants.svc", "limits", "errors", "messages", "messages.encode", "key", "base32"]) await at(wire, ns);
+		for (const ns of ["framer", "record", "ttl", "rdata", "domain", "type", "class", "tsig", "serial", "transport", "transport.udp", "tcp", "constants", "constants.edns", "constants.svc", "limits", "errors", "messages", "messages.encode", "key", "base32", "address"]) await at(wire, ns);
 		checkSurface(wire);
 		callEveryLeaf(wire);
 	});
@@ -352,12 +375,12 @@ describe("the leaf-publication check is not vacuous (CLDMV/digby#42 r4-1, red on
 		expect(offenders, "the dropped prefix-leaf must be flagged, and nothing else").toEqual(["limits.domain"]);
 	});
 
-	it("the composed surface counts 50 leaves — 48 published plus activate and deactivate (r4-4)", () => {
-		// the count, pinned: 50 composed leaves, of which the 48 the manifest publishes are eligible for peers and
+	it("the composed surface counts 64 leaves — 62 published plus activate and deactivate (r4-4)", () => {
+		// the count, pinned: 64 composed leaves, of which the 62 the manifest publishes are eligible for peers and
 		// the host's own activate/deactivate are not (r4-4 — the r3 statements said 45)
-		expect(LEAF_PATHS.length, "the composed leaf count").toBe(50);
-		expect(LEAF_PATHS.filter((p) => p !== "activate" && p !== "deactivate").length, "the published-eligible leaves").toBe(48);
-		expect(manifest.public.length, "the manifest's public entries").toBe(48);
+		expect(LEAF_PATHS.length, "the composed leaf count").toBe(64);
+		expect(LEAF_PATHS.filter((p) => p !== "activate" && p !== "deactivate").length, "the published-eligible leaves").toBe(62);
+		expect(manifest.public.length, "the manifest's public entries").toBe(62);
 	});
 });
 
